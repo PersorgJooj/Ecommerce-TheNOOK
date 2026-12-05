@@ -28,6 +28,7 @@ app.use((_req, res, next) => {
   next()
 })
 app.use('/uploads', express.static(uploadDir, { index: false, dotfiles: 'deny', immutable: true, maxAge: '1d' }))
+app.use('/uploads', (_req, res) => res.sendStatus(404))
 app.use('/api', api)
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store')
@@ -78,6 +79,7 @@ function rateLimit(max, period, getKey) {
 
 const limitAuth = rateLimit(25, 60_000, req => req.ip)
 const limitPickup = rateLimit(15, 60_000, req => req.user.id)
+const limitRedeem = rateLimit(15, 60_000, req => req.user.id)
 const health = async (_req, res) => {
   await pool.query('SELECT 1')
   res.json({ status: 'ok' })
@@ -171,7 +173,11 @@ api.post('/owner/pickup/lookup', limitPickup, async (req, res) => {
   if (!order) throw new HttpError(404, 'No active pickup matches this code.')
   res.json(order)
 })
-api.post('/owner/orders/:id/transition', limitPickup, async (req, res) => {
+function limitHandover(req, res, next) {
+  if (req.body?.action === 'complete') return limitRedeem(req, res, next)
+  next()
+}
+api.post('/owner/orders/:id/transition', limitHandover, async (req, res) => {
   const action = z.enum(['approve', 'ready', 'complete', 'cancel']).parse(req.body.action)
   const code = action === 'complete' ? pickupCode.parse(req.body.code) : undefined
   if (action === 'complete' && req.body.confirmed !== true) throw new HttpError(400, 'Confirm the handover.')
@@ -182,11 +188,12 @@ api.get('/owner/reports', async (req, res) => {
     from: z.iso.date().optional(), through: z.iso.date().optional(),
     status: z.enum(['pending','preparing','ready_for_pickup','completed','cancelled']).optional()
   }).parse(req.query)
-  const [orders, inventory] = await Promise.all([
+  const [orders, inventory, lowStock] = await Promise.all([
     pool.query("SELECT status,count(*)::int AS count,sum(total)::text AS value FROM orders WHERE ($1::date IS NULL OR created_at >= $1) AND ($2::date IS NULL OR created_at < $2::date + 1) AND ($3::text IS NULL OR status=$3) GROUP BY status ORDER BY status", [filter.from, filter.through, filter.status]),
-    pool.query("SELECT count(*)::int AS listings,count(*) FILTER(WHERE stock>0)::int AS available,count(*) FILTER(WHERE stock=0)::int AS sold_out,count(*) FILTER(WHERE stock=1)::int AS low_stock FROM products WHERE status='published'")
+    pool.query("SELECT count(*)::int AS listings,count(*) FILTER(WHERE stock>0)::int AS available,count(*) FILTER(WHERE stock=0)::int AS sold_out,count(*) FILTER(WHERE stock=1)::int AS low_stock FROM products WHERE status='published'"),
+    pool.query("SELECT id,sku,name,stock FROM products WHERE status='published' AND stock<=1 ORDER BY stock,name")
   ])
-  res.json({ orders: orders.rows, inventory: inventory.rows[0] })
+  res.json({ orders: orders.rows, inventory: inventory.rows[0], lowStock: lowStock.rows })
 })
 
 api.use((_req, _res, next) => next(new HttpError(404, 'Endpoint not found.')))

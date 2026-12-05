@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useState } from 'react'
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+
+export type User = { id: string; email: string; name: string; role: 'owner' | 'customer' }
+export type Category = { id: number; name: string }
+export type Product = {
+  id: number; sku: string; name: string; category_id: number; category: string; brand: string;
+  size: string; color: string; condition: string; measurements: string; description: string;
+  flaws: string; price: number; stock: number; front: string; back: string; details: string[];
+  status: 'draft' | 'published' | 'archived'
+}
+export type Line = { id: number; quantity: number }
+export type Item = Line & Pick<Product, 'sku' | 'name' | 'size' | 'color' | 'condition' | 'price'>
+export type Order = {
+  id: string; total: number; status: string; created_at: string; contact: string; phone: string;
+  notes: string; code?: string; pickup_location: string; items: Item[]
+}
+export type Quote = { rows: Item[]; total: number; quote: string }
+export const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+export const money = (centavos: number) => pesos.format(centavos / 100)
+export const statusName = (status: string) => status.replaceAll('_', ' ')
+export const date = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date(value))
+export const labelStock = (stock: number) => stock === 0 ? 'Sold out' : stock === 1 ? 'Only 1 available' : stock + ' available'
+
+export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const form = body instanceof FormData
+  const response = await fetch('/api' + path, {
+    method, headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body)
+  })
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || 'Request failed.')
+  return data
+}
+export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'The request failed.'
+
+export function useQuery<T>(path: string) {
+  const [data, setData] = useState<T>()
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  useEffect(() => {
+    let active = true
+    setData(undefined)
+    setError('')
+    request<T>(path).then(result => {
+      if (active) setData(result)
+    }).catch(error => {
+      if (active) setError(errorMessage(error))
+    })
+    return () => { active = false }
+  }, [path, revision])
+  return { data, error, refresh }
+}
+export const useSession = create<{
+  user: User | null | undefined; setUser: (user: User | null) => void
+}>(set => ({ user: undefined, setUser: user => set({ user }) }))
+
+export const useCart = create<{
+  lines: Line[]; setQuantity: (id: number, quantity: number) => void; clear: () => void
+}>()(persist(set => ({
+  lines: [],
+  setQuantity: (id, quantity) => set(({ lines }) => ({
+    lines: quantity > 0 ? [...lines.filter(line => line.id !== id), { id, quantity }] : lines.filter(line => line.id !== id)
+  })),
+  clear: () => set({ lines: [] })
+}), { name: 'nook-cart-v1' }))
