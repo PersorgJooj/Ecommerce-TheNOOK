@@ -96,7 +96,7 @@ export function Home() {
         <div className="product-grid">{products.data?.slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>
       <section className="merch-section">
-        <div className="section-heading"><h2>Thrift finds under ₱350</h2><Link to="/shop?max=349">Shop under ₱350 <ArrowRight size={17}/></Link></div>
+        <div className="section-heading"><h2>Thrift finds under ₱350</h2><Link to="/shop?max=349.99">Shop under ₱350 <ArrowRight size={17}/></Link></div>
         <div className="product-grid">{products.data?.filter(product => product.stock > 0 && product.price < 35000).slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>
       <aside className="pickup-note"><PackageCheck/><div><strong>Collect your finds in person</strong><p>Pickup only. Checkout uses a simulated payment and does not collect money.</p></div></aside>

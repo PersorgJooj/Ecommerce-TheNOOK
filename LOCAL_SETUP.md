@@ -46,7 +46,7 @@ npm start
 4. Refresh customer order status. Copy the pickup code and enter it in Owner → Orders → Verify pickup. Review the matching order and confirm handover.
 5. Confirm the customer receipt shows Completed and the code has disappeared. Use the reports page to see the updated demo order counts. To demonstrate restoration, cancel a different, unfulfilled order and check the original listing stock.
 
-The demo includes 14 fictional listings and two example orders when both demo accounts are configured. Pickup address and hours are placeholders. Public registration only grants customer access.
+The demo includes 16 fictional listings and two example orders when both demo accounts are configured. Pickup address and hours are placeholders. Public registration only grants customer access.
 
 ## Verify
 
