@@ -1,0 +1,53 @@
+name: NOOK checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-postgres
+          POSTGRES_DB: nook
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres -d nook" --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_ADMIN_URL: postgresql://postgres:local-ci-postgres@127.0.0.1:5432/nook
+      DATABASE_URL: postgresql://nook_app:local-ci-app@127.0.0.1:5432/nook
+      APP_ORIGIN: http://localhost:3100
+      DEMO_OWNER_EMAIL: owner@nook.test
+      DEMO_CUSTOMER_EMAIL: customer@nook.test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm test && npm run build
+      - run: |
+          echo "DEMO_OWNER_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
+          echo "DEMO_CUSTOMER_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
+          psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE nook_app LOGIN PASSWORD 'local-ci-app'"
+      - run: npm run db:migrate && npm run db:seed && npm run db:examples
+      - run: |
+          npm start > /tmp/nook-server.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl -fsS http://localhost:3100/api/health; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/nook-server.log
+          exit 1
+      - run: npm run test:integration && npm run test:restart
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
