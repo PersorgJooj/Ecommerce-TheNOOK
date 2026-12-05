@@ -29,6 +29,7 @@ The first Playwright journey run timed out on a test locator for the category se
 | Real PostgreSQL API integration and API restart | PASS. |
 | Catalog refresh | PASS. Audited 32 distinct front/back WebPs for 16 seeded items. The refresh left existing product, account, order and upload checksums unchanged on the populated database. |
 | Screenshot review | PASS. Reviewed 13 storefront, checkout, account and owner screens at 360, 390, 768 and 1440 px against DESIGN.md with anti-slop guidance. |
+| Windows PowerShell CI | The first check exposed multiple Node executables on PATH. The scripts now select the first executable in PATH order. See the PR checks for the rerun. |
 | Sign-in on the reported Windows workstation | NOT RUN. The affected device, its browser console and its local PostgreSQL logs were unavailable. The Cloud reproductions establish defects with matching symptoms, while the exact trigger on that device remains unconfirmed. |
 
 Assets are generated photographic-style samples and reconstructed backs. The supplied shop photographs informed the composition. Use the update procedure in LOCAL_SETUP.md to keep existing credentials, orders and files.

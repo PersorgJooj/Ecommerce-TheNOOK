@@ -1,5 +1,5 @@
 function Get-NookNode {
-    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if (!$node) { throw 'Install Node.js 22.13+ in the 22 series, or Node.js 24 or later, then reopen PowerShell.' }
 
     $reported = & $node.Source --version
@@ -17,8 +17,8 @@ function Get-NookNode {
 }
 
 function Get-NookNpm {
-    $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
-    if (!$npm) { $npm = Get-Command npm -CommandType Application -ErrorAction SilentlyContinue }
+    $npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$npm) { $npm = Get-Command npm -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 }
     if (!$npm) { throw 'npm was not found. Reinstall Node.js with npm and reopen PowerShell.' }
     return $npm.Source
 }
