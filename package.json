@@ -15,7 +15,8 @@
     "test:integration": "node --test tests/integration.test.mjs",
     "lint": "eslint .",
     "db:examples": "node db/seed-examples.mjs",
-    "test:restart": "node --test tests/restart.test.mjs"
+    "test:restart": "node --test tests/restart.test.mjs",
+    "db:catalog": "node db/refresh-catalog.mjs"
   },
   "repository": {
     "type": "git",

@@ -1,10 +1,26 @@
-# Asset manifest
+# NOOK demo image assets
 
-- `products/oversized-black-tee/front.webp`, `back.webp`: separate crops of generated black tee front/back pair, fictional sample; not verified real product photos. Back is imagined. Use both distinct files for one fictional thrift listing in seed, not as photos of multiple distinct actual items.
-- `../brand/nook-logo.webp`: user-supplied brand reference; intended NOOK UI use, confirm rights before external publication.
-- `../../docs/references/nook/images/`: user-provided shop-rack references, generated UI and garment concepts, approved BPMD; not catalog-ready product photos. Third-party logos in shop photos are not evidence of authenticity. Keep references separate from runtime assets; repository intended for authorized project use.
-- Further standalone product pairs have not been supplied/generated here. Add original or permission-cleared locally stored pairs or explicitly labeled demo placeholders; track provenance and imagined backs in this manifest.
+The runtime catalog uses 32 locally optimized WebP images for 16 fictional items. ImageGen produced two photorealistic flat-lay contact sheets. Each front and reconstructed back was cut as a separate image, keeping the same garment, neutral concrete texture, soft studio lighting, and garment-only framing. The graphic designs are original synthetic artwork. These illustrative assets depict fictional stock.
 
-## Runtime catalog
+| SKU | Item | Front and back filenames in `public/demo/` |
+| --- | --- | --- |
+| NO-001 | Concrete Graphic Tee | `no-001-front.webp`, `no-001-back.webp` |
+| NO-002 | Night Transit Tee | `no-002-front.webp`, `no-002-back.webp` |
+| NO-003 | Off Hours Stripe | `no-003-front.webp`, `no-003-back.webp` |
+| NO-004 | Washed Pocket Tee | `no-004-front.webp`, `no-004-back.webp` |
+| NO-005 | Rust Check Overshirt | `no-005-front.webp`, `no-005-back.webp` |
+| NO-006 | Stone Crew Tee | `no-006-front.webp`, `no-006-back.webp` |
+| NO-007 | Slate Windbreaker | `no-007-front.webp`, `no-007-back.webp` |
+| NO-008 | Rail Straight Jeans | `no-008-front.webp`, `no-008-back.webp` |
+| NO-009 | Utility Chinos | `no-009-front.webp`, `no-009-back.webp` |
+| NO-010 | Cherry Ringer Tee | `no-010-front.webp`, `no-010-back.webp` |
+| NO-011 | Dusk Long Sleeve | `no-011-front.webp`, `no-011-back.webp` |
+| NO-012 | Loopback Sweatshirt | `no-012-front.webp`, `no-012-back.webp` |
+| NO-013 | Indigo Stripe Shirt | `no-013-front.webp`, `no-013-back.webp` |
+| NO-014 | Canvas Field Jacket | `no-014-front.webp`, `no-014-back.webp` |
+| NO-015 | Washed Canvas Cap | `no-015-front.webp`, `no-015-back.webp` |
+| NO-016 | Canvas Crossbody Pouch | `no-016-front.webp`, `no-016-back.webp` |
 
-The NO-001 front and back use the supplied AI-generated tee pair. NO-002–NO-014 use original garment illustrations rendered by `scripts/generate-demo-images.mjs`. Each image carries a front/back illustration label. These assets represent fictional stock. The shop rack photograph appears as an editorial reference on the landing page.
+`public/demo/nook-editorial.webp` is an original generated editorial rack image inspired by the supplied shop photos. The shop photos and original tee pair remain source references. The runtime logo is a tight crop of the supplied NOOK artwork in `assets/brand/nook-logo.webp`.
+
+The established `/demo/no-001-*` through `/demo/no-014-*` URLs now serve the refreshed images. Existing database mappings, quantities, statuses and owner photo replacements continue to work. Run `npm run db:catalog` to add the two new accessory SKUs to an existing install. The seed inserts only missing SKUs and never updates existing listing records.
