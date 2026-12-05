@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { ArrowDownRight, ArrowLeft, ArrowRight, PackageCheck, Search, ShoppingBag, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, PackageCheck, Search, ShoppingBag, UserRound } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from './components/ui/button'
 import { ApiError, date, errorMessage, labelStock, money, request, statusName, useCart, useQuery, useSession } from './data'
@@ -37,7 +37,7 @@ export function StoreLayout() {
           event.preventDefault()
           navigate('/shop?q=' + encodeURIComponent(String(new FormData(event.currentTarget).get('q') || '').trim()))
         }}>
-          <input type="search" name="q" defaultValue={term} aria-label="Search garments" placeholder="Search garments" />
+          <input type="search" name="q" defaultValue={term} aria-label="Search garments" placeholder="Search tees, jackets, and more" />
           <button aria-label="Search"><Search size={19} /></button>
         </form>
         <div className="header-actions">
@@ -58,9 +58,11 @@ function ProductCard({ product }: { product: Product }) {
         <img src={product.front} alt={product.name + ', front view'} loading="lazy" />
         {product.stock === 0 && <span className="stock-tag">Sold out</span>}
       </div>
-      <div className="card-title"><h3>{product.name}</h3><strong>{money(product.price)}</strong></div>
-      <div className="card-meta">{product.size} · {product.condition}</div>
-      {product.stock > 0 && <div className="card-stock">{labelStock(product.stock)}</div>}
+      <div className="card-info">
+        <div className="card-title"><h3>{product.name}</h3><strong>{money(product.price)}</strong></div>
+        <div className="card-meta">{product.size} · {product.condition}</div>
+        {product.stock > 0 && <div className="card-stock">{labelStock(product.stock)}</div>}
+      </div>
     </Link>
   </article>
 }
@@ -70,13 +72,13 @@ export function Home() {
   const categories = useQuery<Category[]>('/categories')
   return <>
     <section className="hero">
-      <div className="hero-image" aria-hidden="true"><img src="/demo/shop-rack.webp" alt="" /></div>
+      <div className="hero-image"><img src="/demo/nook-editorial.webp" alt="Washed graphic tees, a striped shirt, and vintage layers on a thrift rack" fetchPriority="high" /></div>
       <div className="wrap hero-inner">
         <div className="hero-copy">
-          <p className="eyebrow"><span /> NOOK THRIFT</p>
+          <p className="eyebrow">NOOK THRIFT</p>
           <h1>SECONDHAND.<br/><em>STREET READY.</em></h1>
-          <p>Graphic tees, vintage shirts and worn-in layers. Find your piece and pick it up at NOOK.</p>
-          <Button asChild><Link to="/shop">Shop the drop <ArrowDownRight size={19}/></Link></Button>
+          <p>Graphic tees, vintage shirts and worn-in layers. Order online and pick up at NOOK.</p>
+          <Button asChild><Link to="/shop">Shop the drop <ArrowRight size={19}/></Link></Button>
         </div>
       </div>
     </section>
@@ -88,14 +90,14 @@ export function Home() {
           {category.name}<ArrowRight size={17}/>
         </Link>)}</div>
       </section>
-      <section className="merch-section">
+      <section className="merch-section drops">
         <div className="section-heading"><h2>Latest drops</h2><Link to="/shop">View all <ArrowRight size={17}/></Link></div>
         <Message error={products.error}>{products.data ? products.data.length ? undefined : 'The next drop is coming soon.' : 'Loading garments…'}</Message>
         <div className="product-grid">{products.data?.slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>
       <section className="merch-section">
-        <div className="section-heading"><h2>Featured thrift finds</h2><Link to="/shop?max=350">Under ₱350 <ArrowRight size={17}/></Link></div>
-        <div className="product-grid">{products.data?.filter(product => product.stock > 0).slice(5, 10).map(product => <ProductCard key={product.id} product={product}/>)}</div>
+        <div className="section-heading"><h2>Thrift finds under ₱350</h2><Link to="/shop?max=349">Shop under ₱350 <ArrowRight size={17}/></Link></div>
+        <div className="product-grid">{products.data?.filter(product => product.stock > 0 && product.price < 35000).slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>
       <aside className="pickup-note"><PackageCheck/><div><strong>Collect your finds in person</strong><p>Pickup only. Checkout uses a simulated payment and does not collect money.</p></div></aside>
     </div>
@@ -181,7 +183,7 @@ export function Detail() {
   return <div className="wrap page">
     <Link className="back-link" to="/shop"><ArrowLeft size={17}/> All garments</Link>
     <div className="detail">
-      <section aria-label="Product photos">
+      <section className="gallery" aria-label="Product photos">
         <img className="detail-image" src={images[photo]} alt={product.name + ' — ' + photoLabel(photo)} />
         <div className="thumbs">{images.map((image, index) => <button key={index} aria-pressed={photo === index} onClick={() => setPhoto(index)}>
           <img src={image} alt="" /><span>{photoLabel(index)}</span>
@@ -189,8 +191,10 @@ export function Detail() {
       </section>
       <section className="detail-copy">
         <p className="eyebrow">{product.category} / {product.sku}</p>
-        <h1>{product.name}</h1><p className="detail-price">{money(product.price)}</p>
-        <p className={product.stock ? 'available' : 'muted'}>{labelStock(product.stock)}</p>
+        <h1>{product.name}</h1>
+        <div className="detail-price-row"><p className="detail-price">{money(product.price)}</p>
+          <p className={product.stock ? 'available' : 'muted'}>{labelStock(product.stock)}</p>
+        </div>
         <p>{product.description}</p>
         <dl className="specs">
           {[['Actual size',product.size],['Color',product.color],['Condition',product.condition],['Brand',product.brand],['Measurements',product.measurements],['Imperfections',product.flaws]].filter(([, value]) => value).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -231,7 +235,9 @@ export function Auth() {
     } catch (error) { if (!fields.fromApi(error)) setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
-  return <div className="wrap page"><section className="panel narrow">
+  return <div className="wrap auth-page">
+    <div className="auth-editorial"><img src="/demo/nook-editorial.webp" alt="" /></div>
+    <section className="auth-content">
     <h1>{register ? 'Create account' : 'Sign in'}</h1>
     <form className="form" ref={fields.formRef} noValidate onSubmit={submit} key={pathname}>
       {register && <label>Name<input {...fields.field('name')} required maxLength={100} autoComplete="name"/>{fields.feedback('name')}</label>}
@@ -251,7 +257,8 @@ export function Cart() {
   return <div className="wrap page">
     <h1>Your bag</h1>
     <Message error={error}>{lines.length ? data ? undefined : 'Checking stock…' : 'Your bag is empty.'}</Message>
-    {data && lines.map(line => {
+    <div className="bag-layout">
+      <section aria-label="Bag items">{data && lines.map(line => {
       const product = data.find(item => item.id === line.id)
       return <article className="bag-row" key={line.id}>
         {product && <img src={product.front} alt=""/>}
@@ -261,12 +268,19 @@ export function Cart() {
         {product && product.stock > 0 && <label>Quantity<select value={line.quantity} onChange={event => setQuantity(line.id, Number(event.target.value))}>
           {line.quantity > product.stock && <option value={line.quantity}>{line.quantity} (unavailable)</option>}
           {Array.from({ length: Math.min(product.stock, 20) }, (_, index) => <option key={index}>{index+1}</option>)}</select></label>}
-        <button className="text-button" onClick={() => setQuantity(line.id, 0)}>Remove</button>
+        <button className="text-button bag-remove" onClick={() => setQuantity(line.id, 0)}>Remove</button>
       </article>
-    })}
-    <div className="actions bag-actions">
-      <Button asChild variant="secondary"><Link to="/shop">Continue browsing</Link></Button>
-      {!!lines.length && data && !missing && <Button asChild><Link to="/checkout">Checkout · {money(total)}</Link></Button>}
+      })}
+      <Button className="bag-back" asChild variant="secondary"><Link to="/shop">Continue browsing</Link></Button>
+      </section>
+      {!!lines.length && data && <aside className="panel bag-summary">
+        <h2>Bag summary</h2>
+        <p className="muted">Free pickup · Simulated payment</p>
+        {missing ? <p className="error">Update unavailable items to continue.</p> : <>
+          <p className="total"><span>Subtotal</span><strong>{money(total)}</strong></p>
+          <Button asChild><Link to="/checkout">Checkout <ArrowRight size={17}/></Link></Button>
+        </>}
+      </aside>}
     </div>
   </div>
 }
@@ -331,7 +345,7 @@ export function Checkout() {
     <Message error={error}>{!lines.length ? 'Your bag is empty.' : !quote ? 'Checking availability and prices…' : undefined}</Message>
     {error && <div className="actions">{quoteChanged && <Button variant="secondary" onClick={() => { setRefresh(value => value + 1); setKey(crypto.randomUUID()) }}>Refresh quote</Button>}<Link to="/shop">Continue browsing</Link></div>}
     {quote && <div className="checkout">
-      <section className="panel">
+      <section className="panel checkout-contact">
         <h2>{contact ? 'Simulated QR payment' : 'Pickup contact'}</h2>
         {contact ? <>
           <div className="qr-demo" aria-label="Non-scannable demo payment placeholder"><ShoppingBag size={40}/><strong>DEMO QR</strong><span>No payment collected</span></div>
@@ -356,7 +370,7 @@ export function Checkout() {
           <Button>Continue to demo payment<ArrowRight size={17}/></Button>
         </form>}
       </section>
-      <section className="panel"><h2>Order summary</h2><Items items={quote.rows}/><p className="total"><span>Total</span><strong>{money(quote.total)}</strong></p><p className="muted">Free pickup at the NOOK demo counter. Location and hours are placeholders.</p></section>
+      <section className="panel checkout-summary"><h2>Order summary</h2><Items items={quote.rows}/><p className="total"><span>Total</span><strong>{money(quote.total)}</strong></p><p className="muted">Free pickup at the NOOK demo counter. Location and hours are placeholders.</p></section>
     </div>}
   </div>
 }
@@ -403,11 +417,11 @@ export function Receipt() {
   const [info, setInfo] = useState('')
   if (!order) return <div className="wrap page"><Message error={error}>Loading order…</Message></div>
   return <div className="wrap page receipt">
-    <div className="actions no-print"><Link to="/account">Order history</Link><Button variant="secondary" onClick={refresh}>Refresh status</Button><Button variant="secondary" onClick={() => window.print()}>Print receipt</Button></div>
-    <article className="panel">
-      <h1>Demo order receipt</h1>
-      <p>{order.id}</p><p>{date(order.created_at)} · <strong className="status">{statusName(order.status)}</strong></p>
-      <p>Payment: unpaid · Demo only</p>
+    <div className="actions no-print receipt-actions"><Link to="/account"><ArrowLeft size={17}/> Order history</Link><Button variant="secondary" onClick={refresh}>Refresh status</Button><Button variant="secondary" onClick={() => window.print()}>Print receipt</Button></div>
+    <article className="panel receipt-paper">
+      <div className="receipt-heading"><h1>Demo order receipt</h1><strong className="status">{statusName(order.status)}</strong></div>
+      <p className="receipt-ref">Order {order.id}</p><p className="muted">{date(order.created_at)}</p>
+      <p className="receipt-payment">Payment: unpaid · Demo only</p>
       {order.status === 'pending' && <p>Order placed. The owner will review the simulated payment step.</p>}
       {order.status === 'preparing' && <p>Demo fulfillment approved. Your order is being prepared.</p>}
       <Items items={order.items}/><p className="total"><span>Total</span><strong>{money(order.total)}</strong></p>

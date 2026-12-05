@@ -93,3 +93,21 @@ Adjust the port and paths for your configuration. Keep backups private and outsi
 Use the address printed by `scripts/start.ps1`. Open `/api/health` on that same address. HTTP 200 with `{"status":"ok"}` confirms the API can reach the authentication tables with its configured DB account. An HTTP 503 identifies a PostgreSQL connection, credential, schema, or permission problem. If the browser cannot connect, start NOOK and check `runtime/server-error.log`, the printed bind address, and whether another process owns the port. Check the browser Network tab for the status of `POST /api/login`; HTTP 401 means the credentials did not match, and HTTP 403 prompts you to check `APP_ORIGIN`. A secure cookie requires an HTTPS origin. Local HTTP uses the default `COOKIE_SECURE=false`.
 
 Use the original password set when each account was first seeded. Editing a demo password in `.env` changes new account provisioning only.
+
+## Update an existing Windows installation
+
+After the update is merged to `main`, run these commands in the existing NOOK checkout. The fast-forward update protects any local Git edits. If Git reports a conflict or a diverged branch, resolve that before rebuilding.
+
+```powershell
+.\scripts\stop.ps1
+git switch main
+git pull --ff-only origin main
+npm.cmd ci
+npm.cmd run db:catalog
+npm.cmd run build
+.\scripts\start.ps1
+```
+
+To review the update before merge, fetch and check out the PR branch `fix/nook-auth-and-visuals` in place of the two `main` commands. Keep your existing `.env`, PostgreSQL database, upload directory and account passwords. The original 14 listings use their existing image URLs. The catalog command inserts any missing demo SKUs, including the two new accessories, and preserves existing listings. A database reset is unnecessary for this update.
+
+Use the address printed at startup for customer sign-in and use `/owner` for the owner workspace. The `localhost` and `127.0.0.1` addresses hold separate browser sessions. If the earlier server was started with `npm start` instead of the PowerShell script, stop it in its terminal first.

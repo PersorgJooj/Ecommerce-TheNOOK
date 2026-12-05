@@ -21,7 +21,7 @@ export function OwnerLayout() {
   return <div className="owner-shell">
     <aside className="owner-sidebar">
       <Link to="/owner" className="brand" aria-label="NOOK owner home"><img src="/demo/nook-logo.webp" alt=""/></Link>
-      <p className="eyebrow">OWNER WORKSPACE</p>
+      <p className="workspace-label">Owner workspace</p>
       <nav aria-label="Owner navigation">{navigation.map(([path, title, Icon]) => <NavLink key={path} to={path ? '/owner/' + path : '/owner'} end={!path}><Icon size={17}/>{title}</NavLink>)}</nav>
       <Link className="owner-store-link" to="/">View storefront <ArrowUpRight size={17}/></Link><Logout/>
     </aside>
@@ -44,9 +44,9 @@ export function Overview() {
   const { data, error } = useQuery<Report>('/owner/reports')
   return <><OwnerHeading title="Overview"><Button asChild><Link to="/owner/products/new"><Plus size={17}/> Add garment</Link></Button></OwnerHeading>
     <Message error={error}>{data ? undefined : 'Loading shop totals…'}</Message>
-    {data && <div className="metrics">
-      {[['Published listings',data.inventory.listings],['Available listings',data.inventory.available],['Pending demo orders',data.orders.find(row => row.status === 'pending')?.count || 0],['Ready for pickup',data.orders.find(row => row.status === 'ready_for_pickup')?.count || 0]].map(([label,count]) => <div className="panel" key={label}><span>{label}</span><strong>{count}</strong></div>)}
-    </div>}
+    {data && <dl className="metrics">
+      {[['Published listings',data.inventory.listings],['Available listings',data.inventory.available],['Pending demo orders',data.orders.find(row => row.status === 'pending')?.count || 0],['Ready for pickup',data.orders.find(row => row.status === 'ready_for_pickup')?.count || 0]].map(([label,count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
+    </dl>}
     <section className="merch-section"><h2>Manage the shop</h2><div className="category-grid">
       <Link to="/owner/products">Manage listings<ArrowUpRight size={17}/></Link>
       <Link to="/owner/orders">Review orders and pickups<ArrowUpRight size={17}/></Link>
@@ -82,12 +82,12 @@ function PhotoField({ name, label, existing, fields, required = false, multiple 
   useEffect(() => () => previews.forEach(url => URL.revokeObjectURL(url)), [previews])
   const images = previews.length ? previews : existing
   const control = fields.field(name)
-  return <div className="photo-field"><label>{label}<input {...control} type="file" accept="image/jpeg,image/png,image/webp" required={required} multiple={multiple}
+  return <div className={'photo-field' + (multiple ? ' photo-details' : ' primary-photo')}><label>{label}<input {...control} type="file" accept="image/jpeg,image/png,image/webp" required={required} multiple={multiple}
     onChange={event => {
       control.onChange(event)
       setPreviews(Array.from(event.target.files || []).filter(file => photoInput.safeParse(file).success).map(file => URL.createObjectURL(file)))
     }}/>{fields.feedback(name)}</label>
-    {!!images.length && <div className="preview-images">{images.map((image,index) => <img src={image} alt={label + ' preview ' + (index + 1)} key={image}/>)}</div>}
+    {images.length > 0 ? <div className="preview-images">{images.map((image,index) => <img src={image} alt={label + ' preview ' + (index + 1)} key={image}/>)}</div> : !multiple && <p className="photo-empty">No photo selected</p>}
   </div>
 }
 
@@ -145,8 +145,8 @@ export function ProductEditor() {
         <label>Imperfections<textarea {...validation.field('flaws')} defaultValue={product?.flaws} placeholder="Describe flaws, or enter None observed or Unknown" maxLength={500} required/>{validation.feedback('flaws')}</label>
       </section>
       <section className="panel form"><h2>Garment photos</h2>
-        <PhotoField fields={validation} name="front" label="Front photo" required={!product} existing={product ? [product.front] : []}/>
-        <PhotoField fields={validation} name="back" label="Back photo" required={!product} existing={product ? [product.back] : []}/>
+        <div className="photo-pair"><PhotoField fields={validation} name="front" label="Front photo" required={!product} existing={product ? [product.front] : []}/>
+        <PhotoField fields={validation} name="back" label="Back photo" required={!product} existing={product ? [product.back] : []}/></div>
         <PhotoField fields={validation} name="details" label="Detail photos (up to 3)" existing={product?.details || []} multiple/>
         {!!product?.details.length && <label className="check"><input type="checkbox" name="clear_details" value="yes"/> Remove existing detail photos</label>}
         <p className="muted">JPEG, PNG or WebP · 6 MB per photo</p>

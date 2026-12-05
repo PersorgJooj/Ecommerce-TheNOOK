@@ -87,6 +87,11 @@ test('owner uploads a garment and fulfills a customer pickup', async ({ browser 
   await expect(buyer.getByRole('button', { name: 'Add to bag' })).toBeDisabled()
   await owner.getByRole('link', { name: 'Reports', exact: true }).click()
   await expect(owner.getByRole('cell', { name: 'completed', exact: true })).toBeVisible()
+  await owner.getByRole('link', { name: 'Products', exact: true }).click()
+  await owner.getByRole('row').filter({ hasText: garment }).getByRole('link', { name: 'Edit' }).click()
+  await owner.getByRole('combobox', { name: 'Listing status', exact: true }).selectOption('archived')
+  await owner.getByRole('button', { name: 'Save garment' }).click()
+  await expect(owner.getByRole('row').filter({ hasText: garment })).toContainText('archived')
   await owner.getByRole('button', { name: 'Sign out' }).click()
   await owner.goto('/owner')
   await expect(owner.getByRole('heading', { name: 'Sign in' })).toBeVisible()
@@ -96,19 +101,34 @@ test('owner uploads a garment and fulfills a customer pickup', async ({ browser 
 
 test('responsive storefront and owner screens have no page overflow', async ({ browser }, testInfo) => {
   const customer = await browser.newPage()
+  const guest = await browser.newPage()
   const owner = await browser.newPage()
-  await register(customer, 'Responsive customer')
+  await customer.goto('/login')
+  await customer.getByLabel('Email').fill(process.env.DEMO_CUSTOMER_EMAIL!)
+  await customer.getByLabel('Password').fill(process.env.DEMO_CUSTOMER_PASSWORD!)
+  await customer.getByRole('button', { name: 'Sign in' }).click()
+  await expect(customer.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+  const receiptPath = await customer.locator('.order-link').first().getAttribute('href')
+  expect(receiptPath).toBeTruthy()
   await ownerLogin(owner)
   const first = await customer.request.get('/api/products')
   const products = await first.json() as { id: number; stock: number }[]
   const id = products.find(product => product.stock > 0)!.id
+  await customer.goto('/shop/' + id)
+  await customer.getByRole('button', { name: 'Add to bag' }).click()
+  await expect(customer.getByRole('link', { name: 'View bag' })).toBeVisible()
   const routes = [
     { name: 'home', path: '/', heading: /secondhand/i, page: customer },
     { name: 'catalog', path: '/shop', heading: 'Shop thrift', page: customer },
     { name: 'detail', path: '/shop/' + id, heading: /.+/, page: customer },
+    { name: 'login', path: '/login', heading: 'Sign in', page: guest },
+    { name: 'register', path: '/register', heading: 'Create account', page: guest },
+    { name: 'bag', path: '/cart', heading: 'Bag summary', page: customer },
     { name: 'checkout', path: '/checkout?buy=' + id, heading: 'Pickup contact', page: customer },
+    { name: 'receipt', path: receiptPath!, heading: 'Demo order receipt', page: customer },
     { name: 'overview', path: '/owner', heading: 'Overview', page: owner },
     { name: 'products', path: '/owner/products', heading: 'Products', page: owner },
+    { name: 'inventory', path: '/owner/inventory', heading: 'Inventory', page: owner },
     { name: 'add', path: '/owner/products/new', heading: 'Listing details', page: owner },
     { name: 'edit', path: '/owner/products/' + id, heading: 'Garment photos', page: owner }
   ]
@@ -118,7 +138,13 @@ test('responsive storefront and owner screens have no page overflow', async ({ b
       await page.goto(path)
       const target = name === 'detail' ? page.locator('.detail h1') : page.getByRole('heading', { name: heading, exact: typeof heading === 'string' })
       await expect(target).toBeVisible()
-      if (name === 'products') await expect(page.getByRole('table')).toBeVisible()
+      if (name === 'products' || name === 'inventory') await expect(page.getByRole('table')).toBeVisible()
+      if (name === 'home' || name === 'catalog') await expect(page.locator('.product-card').first()).toBeVisible()
+      if (name === 'home' || name === 'detail' || name === 'inventory') {
+        const photo = page.locator(name === 'home' ? '.hero-image img' : name === 'detail' ? '.detail-image' : '.table-product img').first()
+        await expect(photo).toHaveJSProperty('complete', true)
+        await expect.poll(() => photo.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      }
       const bodyWidth = await page.evaluate(() => document.documentElement.scrollWidth)
       expect(bodyWidth, name + ' at ' + width).toBeLessThanOrEqual(width)
       await page.screenshot({ path: testInfo.outputPath(name + '-' + width + '.png'), fullPage: true })
