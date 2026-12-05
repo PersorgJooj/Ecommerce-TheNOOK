@@ -214,7 +214,7 @@ td a { display: inline-block; min-height: 44px; padding-block: 12px; text-decora
 .stock-adjust { display: grid; gap: 4px; }
 .stock-controls { display: flex; align-items: center; gap: 8px; }
 .stock-controls > input { width: 70px; }
-.pickup-verify { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+.pickup-verify { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; max-width: 560px; }
 .pickup-verify button { margin-top: 24px; }
 
 /* Merchandising and product media */

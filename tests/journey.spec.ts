@@ -239,3 +239,31 @@ test('pickup contact validates before payment and survives step navigation and s
   await expect(notes).toHaveValue('Pick up after lunch')
   await expect(page.getByRole('button', { name: 'Refresh quote' })).toBeHidden()
 })
+
+test('owner forms show inline errors for missing listing fields, stock, pickup code and report dates', async ({ page }) => {
+  await ownerLogin(page)
+  await page.getByRole('link', { name: 'Add garment' }).click()
+  await page.getByRole('button', { name: 'Save garment' }).click()
+  await expect(page.getByRole('textbox', { name: /^Garment name/ })).toBeFocused()
+  await expect(page.getByText('Choose a front photo.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Choose a back photo.', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click()
+  const listing = page.getByRole('row').filter({ hasText: 'Concrete Graphic Tee' })
+  await listing.getByRole('button', { name: 'Apply' }).click()
+  await expect(listing.getByRole('spinbutton')).toBeFocused()
+  await expect(listing.getByText('Enter a whole number.', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Orders', exact: true }).click()
+  await page.getByLabel('Pickup code').fill('0000')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await expect(page.getByRole('textbox', { name: /^Pickup code/ })).toBeFocused()
+  await expect(page.getByText(/Enter the 24-character pickup code/)).toBeVisible()
+
+  await page.getByRole('link', { name: 'Reports', exact: true }).click()
+  await page.getByLabel('From', { exact: true }).fill('2026-12-10')
+  await page.getByLabel('Through', { exact: true }).fill('2026-12-01')
+  await page.getByRole('button', { name: 'Generate report' }).click()
+  await expect(page.getByText('The end date must be on or after the start date.', { exact: true })).toBeVisible()
+  await expect(page.locator('input[name=through]')).toBeFocused()
+})

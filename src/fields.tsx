@@ -46,7 +46,11 @@ export function useFields<T>(schema: ZodType<T>, values: (form: HTMLFormElement)
     'aria-invalid': errors[name] ? true : undefined,
     'aria-describedby': [hint, errors[name] && prefix + name].filter(Boolean).join(' ') || undefined,
     onBlur: (event: FocusEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-      if (event.currentTarget.form && !remote.current.has(name)) updateField(event.currentTarget.form, name)
+      const { form } = event.currentTarget
+      const target = event.relatedTarget
+      // Let submission validate all fields without moving the clicked button on blur.
+      if (target instanceof HTMLButtonElement && target.type === 'submit' && target.form === form) return
+      if (form && !remote.current.has(name)) updateField(form, name)
     },
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
       remote.current.delete(name)

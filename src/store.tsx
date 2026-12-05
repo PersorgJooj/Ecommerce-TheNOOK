@@ -365,7 +365,7 @@ export function Checkout() {
         }}>
           <label>Contact name<input {...fields.field('contact')} defaultValue={draft.contact} autoComplete="name" maxLength={120} required/>{fields.feedback('contact')}</label>
           <label>Phone<input {...fields.field('phone', 'phone-example')} defaultValue={draft.phone} type="tel" inputMode="tel" autoComplete="tel" maxLength={24} required/>
-            <span className="field-hint" id="phone-example">For example, 09171234567 or +639171234567.</span>{fields.feedback('phone')}</label>
+            {fields.feedback('phone')}<span className="field-hint" id="phone-example">For example, 09171234567 or +639171234567.</span></label>
           <label>Pickup notes (optional)<textarea {...fields.field('notes')} defaultValue={draft.notes} maxLength={500}/>{fields.feedback('notes')}</label>
           <Button>Continue to demo payment<ArrowRight size={17}/></Button>
         </form>}
