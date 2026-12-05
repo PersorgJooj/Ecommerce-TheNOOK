@@ -1,3 +1,4 @@
+import { contactInput, fieldErrors } from '../shared/validation.mjs'
 import { allowsOrigin, webConfig } from '../server/local-config.mjs'
 import { describe, expect, it } from 'vitest'
 import { checkout, productInput, quoteFor } from '../server/domain.mjs'
@@ -43,5 +44,16 @@ describe('local web configuration', () => {
     expect(allowsOrigin('http://localhost:5173', 'localhost:5173', origin)).toBe(true)
     expect(allowsOrigin('http://localhost:3100', 'localhost:3100', origin)).toBe(false)
     expect(() => webConfig({ COOKIE_SECURE: 'true' })).toThrow(/HTTPS/)
+  })
+})
+
+describe('pickup contact validation', () => {
+  it.each(['09171234567', '+639171234567', '+63 917 123 4567'])('normalizes %s', phone => {
+    expect(contactInput.parse({ contact: ' Demo Buyer ', phone }).phone).toBe('+639171234567')
+  })
+  it.each(['12345', '+12025550123', '0917', '0987654321a'])('rejects %s with readable field feedback', phone => {
+    const result = contactInput.safeParse({ contact: 'Demo Buyer', phone })
+    expect(result.success).toBe(false)
+    expect(fieldErrors(result.error).phone).toMatch(/Philippine mobile number/)
   })
 })

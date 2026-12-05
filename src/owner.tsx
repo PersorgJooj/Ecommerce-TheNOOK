@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowLeft, ArrowUpRight, Boxes, ClipboardList, LayoutDashboard, Plus, Shirt, Tags, Users } from 'lucide-react'
 import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom'
+import { z } from 'zod'
+import { categoryInput, centavosInput, conditions, inventoryInput, orderStatuses, pickupCodeInput, productInput, reportInput } from '../shared/validation.mjs'
+import { useFields } from './fields'
 import { Button } from './components/ui/button'
 import { date, errorMessage, money, request, statusName, useQuery } from './data'
 import type { Category, Order, Product } from './data'
 import { Logout, Message } from './store'
 
-const statuses = ['pending','preparing','ready_for_pickup','completed','cancelled']
+const statuses = orderStatuses
 const navigation = [
   ['', 'Overview', LayoutDashboard], ['products','Products',Shirt], ['categories','Categories',Tags],
   ['inventory','Inventory',Boxes], ['orders','Orders',ClipboardList], ['reports','Reports',ClipboardList],
@@ -62,12 +65,28 @@ export function Listings() {
   </>
 }
 
-function PhotoField({ name, label, existing, required = false, multiple = false }: { name: string; label: string; existing: string[]; required?: boolean; multiple?: boolean }) {
+const pesosInput = z.string().trim()
+  .regex(/^\d+(?:\.\d{1,2})?$/, 'Enter a price in PHP with up to two decimal places.')
+  .transform(value => {
+    const [whole, fraction = ''] = value.split('.')
+    return Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+  })
+  .pipe(centavosInput)
+const photoInput = z.custom<File>(file => file instanceof File, 'Choose an image file.')
+  .refine(file => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type), 'Choose a JPEG, PNG or WebP photo.')
+  .refine(file => file.size <= 6 * 1024 * 1024, 'Choose a photo of 6 MB or less.')
+type PhotoFields = Pick<ReturnType<typeof useFields>, 'field' | 'feedback'>
+
+function PhotoField({ name, label, existing, fields, required = false, multiple = false }: { name: string; label: string; existing: string[]; fields: PhotoFields; required?: boolean; multiple?: boolean }) {
   const [previews, setPreviews] = useState<string[]>([])
   useEffect(() => () => previews.forEach(url => URL.revokeObjectURL(url)), [previews])
   const images = previews.length ? previews : existing
-  return <div className="photo-field"><label>{label}<input type="file" name={name} accept="image/jpeg,image/png,image/webp" required={required} multiple={multiple}
-    onChange={event => setPreviews(Array.from(event.target.files || [], file => URL.createObjectURL(file)))}/></label>
+  const control = fields.field(name)
+  return <div className="photo-field"><label>{label}<input {...control} type="file" accept="image/jpeg,image/png,image/webp" required={required} multiple={multiple}
+    onChange={event => {
+      control.onChange(event)
+      setPreviews(Array.from(event.target.files || []).filter(file => photoInput.safeParse(file).success).map(file => URL.createObjectURL(file)))
+    }}/>{fields.feedback(name)}</label>
     {!!images.length && <div className="preview-images">{images.map((image,index) => <img src={image} alt={label + ' preview ' + (index + 1)} key={image}/>)}</div>}
   </div>
 }
@@ -82,6 +101,16 @@ export function ProductEditor() {
   const [busy,setBusy] = useState(false)
   const [status,setStatus] = useState<Product['status']>(product?.status || 'draft')
   useEffect(() => { setStatus(product?.status || 'draft') }, [product])
+  const validation = useFields(productInput.safeExtend({
+    price: pesosInput,
+    front: z.array(photoInput).min(id ? 0 : 1, 'Choose a front photo.').max(1, 'Choose one front photo.'),
+    back: z.array(photoInput).min(id ? 0 : 1, 'Choose a back photo.').max(1, 'Choose one back photo.'),
+    details: z.array(photoInput).max(3, 'Choose up to three detail photos.')
+  }), form => {
+    const data = new FormData(form)
+    const files = (name: string) => data.getAll(name).filter(file => file instanceof File && file.name !== '')
+    return { ...Object.fromEntries(data), ...(id && { stock: 0 }), front: files('front'), back: files('back'), details: files('details') }
+  })
   const fields = [
     ['name','Garment name',120],['sku','Item SKU',40],['size','Actual size',40],['color','Color',40],
     ['brand','Brand (optional)',80],['measurements','Measurements (optional)',250]
@@ -90,93 +119,116 @@ export function ProductEditor() {
     <Link className="back-link" to="/owner/products"><ArrowLeft size={17}/> Products</Link>
     <OwnerHeading title={id ? 'Edit garment' : 'Add garment'}/>
     <Message error={error || products.error || categories.error}>{id && !products.data ? 'Loading product…' : id && !product ? 'Listing not found.' : undefined}</Message>
-    {(!id || product) && categories.data && <form className="form editor" onSubmit={async event => {
-      event.preventDefault(); setBusy(true); setError('')
+    {(!id || product) && categories.data && <form className="form editor" ref={validation.formRef} noValidate onSubmit={async event => {
+      event.preventDefault(); setError('')
+      const result = validation.validate(event.currentTarget)
+      if (!result.success) return
+      setBusy(true)
       const form = new FormData(event.currentTarget)
-      const price = String(form.get('pesos'))
-      if (!/^\d+(\.\d{1,2})?$/.test(price)) { setError('Enter a valid PHP amount with up to two decimal places.'); setBusy(false); return }
-      const [whole, fraction = ''] = price.split('.')
-      form.set('price', String(Number(whole) * 100 + Number(fraction.padEnd(2,'0'))))
-      form.delete('pesos')
+      form.set('price', String(result.data.price))
       for (const [key,value] of [...form.entries()]) if (value instanceof File && value.size === 0 && value.name === '') form.delete(key)
       try {
         await request(id ? '/owner/products/' + id : '/owner/products', id ? 'PATCH' : 'POST', form)
         navigate('/owner/products')
-      } catch (error) { setError(errorMessage(error)); window.scrollTo({ top: 0, behavior: 'auto' }) }
+      } catch (error) { if (!validation.fromApi(error)) { setError(errorMessage(error)); window.scrollTo({ top: 0, behavior: 'auto' }) } }
       finally { setBusy(false) }
     }} key={id || 'new'}>
       <section className="panel form"><h2>Listing details</h2>
-        <div className="fields">{fields.map(([name,label,max]) => <label key={name}>{label}<input name={name} defaultValue={product?.[name]} maxLength={max} required={name !== 'brand' && name !== 'measurements'}/></label>)}
-          <label>Category<select name="category_id" defaultValue={product?.category_id} required><option value="">Select category</option>{categories.data.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-          <label>Condition<select name="condition" defaultValue={product?.condition || 'Good'}>{['Like new','Very good','Good','Fair'].map(condition => <option key={condition}>{condition}</option>)}</select></label>
-          <label>Price (PHP)<input name="pesos" type="number" min=".01" max="100000" step=".01" required defaultValue={product ? product.price / 100 : undefined}/></label>
-          {!product && <label>Available quantity<input name="stock" type="number" min="0" max="1000" defaultValue={1} required/></label>}
+        <div className="fields">{fields.map(([name,label,max]) => <label key={name}>{label}<input {...validation.field(name)} defaultValue={product?.[name]} maxLength={max} required={name !== 'brand' && name !== 'measurements'}/>{validation.feedback(name)}</label>)}
+          <label>Category<select {...validation.field('category_id')} defaultValue={product?.category_id} required><option value="">Select category</option>{categories.data.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{validation.feedback('category_id')}</label>
+          <label>Condition<select {...validation.field('condition')} defaultValue={product?.condition || 'Good'}>{conditions.map(condition => <option key={condition}>{condition}</option>)}</select>{validation.feedback('condition')}</label>
+          <label>Price (PHP)<input {...validation.field('price')} type="number" min=".01" max="100000" step=".01" required defaultValue={product ? product.price / 100 : undefined}/>{validation.feedback('price')}</label>
+          {!product && <label>Available quantity<input {...validation.field('stock')} type="number" min="0" max="1000" defaultValue={1} required/>{validation.feedback('stock')}</label>}
         </div>
-        {product ? <p className="muted"><Link to="/owner/inventory">Adjust stock in Inventory</Link></p> : <label className="check"><input type="checkbox" name="identical" value="yes"/> Quantities above one are genuinely identical pieces.</label>}
-        <label>Description<textarea name="description" defaultValue={product?.description} maxLength={1000} required/></label>
-        <label>Imperfections<textarea name="flaws" defaultValue={product?.flaws} placeholder="Describe flaws, or enter None observed or Unknown" maxLength={500} required/></label>
+        {product ? <p className="muted"><Link to="/owner/inventory">Adjust stock in Inventory</Link></p> : <label className="check"><input type="checkbox" {...validation.field('identical')} value="yes"/> Quantities above one are genuinely identical pieces. {validation.feedback('identical')}</label>}
+        <label>Description<textarea {...validation.field('description')} defaultValue={product?.description} maxLength={1000} required/>{validation.feedback('description')}</label>
+        <label>Imperfections<textarea {...validation.field('flaws')} defaultValue={product?.flaws} placeholder="Describe flaws, or enter None observed or Unknown" maxLength={500} required/>{validation.feedback('flaws')}</label>
       </section>
       <section className="panel form"><h2>Garment photos</h2>
-        <PhotoField name="front" label="Front photo" required={!product} existing={product ? [product.front] : []}/>
-        <PhotoField name="back" label="Back photo" required={!product} existing={product ? [product.back] : []}/>
-        <PhotoField name="details" label="Detail photos (up to 3)" existing={product?.details || []} multiple/>
+        <PhotoField fields={validation} name="front" label="Front photo" required={!product} existing={product ? [product.front] : []}/>
+        <PhotoField fields={validation} name="back" label="Back photo" required={!product} existing={product ? [product.back] : []}/>
+        <PhotoField fields={validation} name="details" label="Detail photos (up to 3)" existing={product?.details || []} multiple/>
         {!!product?.details.length && <label className="check"><input type="checkbox" name="clear_details" value="yes"/> Remove existing detail photos</label>}
         <p className="muted">JPEG, PNG or WebP · 6 MB per photo</p>
-        <label>Listing status<select name="status" value={status} onChange={event => setStatus(event.target.value as Product['status'])}>
+        <label>Listing status<select {...validation.field('status')} value={status} onChange={event => { validation.field('status').onChange(event); setStatus(event.target.value as Product['status']) }}>
           <option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
-        </select></label>
+        </select>{validation.feedback('status')}</label>
         <Button disabled={busy}>{busy ? 'Saving…' : 'Save garment'}</Button>
       </section>
     </form>}
   </>
 }
 
+function InventoryAdjustment({ product, saved }: { product: Product; saved: () => void }) {
+  const fields = useFields(inventoryInput, form => {
+    const data = new FormData(form)
+    const delta = String(data.get('delta') || '').trim()
+    return { delta: delta ? Number(delta) : undefined, identical: data.has('identical') }
+  })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return <form className="stock-adjust" ref={fields.formRef} noValidate onSubmit={async event => {
+    event.preventDefault()
+    setError('')
+    const result = fields.validate(event.currentTarget)
+    if (!result.success) return
+    setBusy(true)
+    try {
+      await request('/owner/inventory/' + product.id, 'PATCH', result.data)
+      saved()
+    } catch (error) { if (!fields.fromApi(error)) setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }}>
+    <div className="stock-controls">
+      <input {...fields.field('delta')} aria-label={'Stock adjustment for ' + product.name} type="number" min="-1000" max="1000" required/>
+      <label className="check"><input {...fields.field('identical')} type="checkbox"/> Identical pieces</label>
+      <Button variant="secondary" disabled={busy}>{busy ? 'Applying…' : 'Apply'}</Button>
+    </div>
+    {fields.feedback('delta')}<Message error={error}/>
+  </form>
+}
+
 export function Inventory() {
   const { data, error, refresh } = useQuery<Product[]>('/owner/products')
-  const [result,setResult] = useState({ error: '', notice: '' })
+  const [notice,setNotice] = useState('')
   return <><OwnerHeading title="Inventory"/>
-    <p className="muted">Apply a stock adjustment to an individual listing. Use a negative number to remove pieces.</p>
-    <Message error={result.error || error}>{result.notice || (data ? undefined : 'Loading inventory…')}</Message>
+    <p className="muted">Use a negative adjustment to remove pieces from an individual listing.</p>
+    <Message error={error}>{notice || (data ? undefined : 'Loading inventory…')}</Message>
     {!!data?.length && <Table headers={['Garment','SKU','Status','Available','Adjust stock']}>{data.map(product => <tr key={product.id}>
-      <td>{product.name}</td><td>{product.sku}</td><td className="status">{product.status}</td><td>{product.stock}</td>
-      <td><form className="stock-adjust" onSubmit={async event => {
-        event.preventDefault()
-        const form = new FormData(event.currentTarget)
-        try {
-          await request('/owner/inventory/' + product.id, 'PATCH', { delta: Number(form.get('delta')), identical: form.has('identical') })
-          setResult({ notice: product.name + ' stock updated.', error: '' }); refresh()
-        } catch (error) { setResult({ notice: '', error: errorMessage(error) }) }
-      }}>
-        <input name="delta" aria-label={'Stock adjustment for ' + product.name} type="number" min="-1000" max="1000" required/>
-        <label className="check"><input type="checkbox" name="identical"/> Identical pieces</label><Button variant="secondary">Apply</Button>
-      </form></td>
+      <td><div className="table-product"><img src={product.front} alt="" loading="lazy"/><strong>{product.name}</strong></div></td>
+      <td>{product.sku}</td><td className="status">{product.status}</td><td>{product.stock}</td>
+      <td><InventoryAdjustment product={product} saved={() => { setNotice(product.name + ' stock updated.'); refresh() }}/></td>
     </tr>)}</Table>}
   </>
 }
 
 export function Categories() {
   const { data,error,refresh } = useQuery<Category[]>('/categories')
+  const fields = useFields(categoryInput)
   const [editing,setEditing] = useState<Category>()
   const [actionError,setActionError] = useState('')
   return <><OwnerHeading title="Categories"/><Message error={error || actionError}/>
-    <form className="panel form narrow" key={editing?.id || 'new'} onSubmit={async event => {
+    <form className="panel form narrow" ref={fields.formRef} noValidate key={editing?.id || 'new'} onSubmit={async event => {
       event.preventDefault(); setActionError('')
       const form = event.currentTarget
+      const result = fields.validate(form)
+      if (!result.success) return
       try {
-        await request(editing ? '/owner/categories/' + editing.id : '/owner/categories', editing ? 'PATCH' : 'POST', Object.fromEntries(new FormData(form)))
+        await request(editing ? '/owner/categories/' + editing.id : '/owner/categories', editing ? 'PATCH' : 'POST', result.data)
         form.reset(); setEditing(undefined); refresh()
-      } catch (error) { setActionError(errorMessage(error)) }
+      } catch (error) { if (!fields.fromApi(error)) setActionError(errorMessage(error)) }
     }}>
-      <label>{editing ? 'Rename category' : 'New category'}<input name="name" defaultValue={editing?.name} maxLength={60} required/></label>
-      <div className="actions"><Button>{editing ? 'Save name' : 'Add category'}</Button>{editing && <Button type="button" variant="secondary" onClick={() => setEditing(undefined)}>Cancel</Button>}</div>
+      <label>{editing ? 'Rename category' : 'New category'}<input {...fields.field('name')} defaultValue={editing?.name} maxLength={60} required/>{fields.feedback('name')}</label>
+      <div className="actions"><Button>{editing ? 'Save name' : 'Add category'}</Button>{editing && <Button type="button" variant="secondary" onClick={() => { fields.clear(); setEditing(undefined) }}>Cancel</Button>}</div>
     </form>
-    {data && <Table headers={['Category','Action']}>{data.map(category => <tr key={category.id}><td>{category.name}</td><td><button className="text-button" onClick={() => setEditing(category)}>Rename</button></td></tr>)}</Table>}
+    {data && <Table headers={['Category','Action']}>{data.map(category => <tr key={category.id}><td>{category.name}</td><td><button className="text-button" onClick={() => { fields.clear(); setEditing(category) }}>Rename</button></td></tr>)}</Table>}
   </>
 }
 
 export function Orders() {
   const { data,error,refresh } = useQuery<Order[]>('/owner/orders')
   const [status,setStatus] = useState('')
+  const fields = useFields(pickupCodeInput)
   const [code,setCode] = useState('')
   const [review,setReview] = useState<{ id: string; contact: string; code: string }>()
   const [actionError,setActionError] = useState('')
@@ -193,13 +245,16 @@ export function Orders() {
   const orders = data?.filter(order => !status || order.status === status)
   return <><OwnerHeading title="Orders"/><Message error={error || actionError}>{notice}</Message>
     <section className="panel form"><h2>Verify pickup</h2>
-      <form className="actions" onSubmit={async event => {
-        event.preventDefault(); setBusy(true); setReview(undefined); setActionError(''); setNotice('')
-        try { setReview({ ...(await request<{ id: string; contact: string }>('/owner/pickup/lookup', 'POST', { code })), code }) }
-        catch (error) { setActionError(errorMessage(error)) }
+      <form className="pickup-verify" ref={fields.formRef} noValidate onSubmit={async event => {
+        event.preventDefault(); setReview(undefined); setActionError(''); setNotice('')
+        const result = fields.validate(event.currentTarget)
+        if (!result.success) return
+        setBusy(true)
+        try { setReview({ ...(await request<{ id: string; contact: string }>('/owner/pickup/lookup', 'POST', result.data)), code: result.data.code }) }
+        catch (error) { if (!fields.fromApi(error)) setActionError(errorMessage(error)) }
         finally { setBusy(false) }
       }}>
-        <label>Pickup code<input value={code} onChange={event => { setCode(event.target.value); setReview(undefined) }} required maxLength={24} minLength={24} autoComplete="off"/></label>
+        <label>Pickup code<input {...fields.field('code')} value={code} onChange={event => { fields.field('code').onChange(event); setCode(event.target.value); setReview(undefined) }} required maxLength={24} minLength={24} autoComplete="off"/>{fields.feedback('code')}</label>
         <Button disabled={busy}>Verify code</Button>
       </form>
       {review && <div><p>Active pickup for <strong>{review.contact}</strong> · {review.id.slice(0,8).toUpperCase()}</p>
@@ -224,18 +279,20 @@ export function Orders() {
 }
 
 export function Reports() {
+  const fields = useFields(reportInput, form => Object.fromEntries([...new FormData(form)].filter(([, value]) => value)))
   const [query,setQuery] = useState('')
   const { data,error } = useQuery<Report>('/owner/reports' + query)
   return <><OwnerHeading title="Reports"/>
-    <form className="panel form" onSubmit={event => {
+    <form className="panel form" ref={fields.formRef} noValidate onSubmit={event => {
       event.preventDefault()
-      const params = new URLSearchParams()
-      for (const [key,value] of new FormData(event.currentTarget)) if (value) params.set(key, String(value))
+      const result = fields.validate(event.currentTarget)
+      if (!result.success) return
+      const params = new URLSearchParams(Object.entries(result.data))
       setQuery('?' + params.toString())
     }}>
       <div className="fields">
-        <label>From<input type="date" name="from"/></label><label>Through<input type="date" name="through"/></label>
-        <label>Order status<select name="status"><option value="">All</option>{statuses.map(status => <option value={status} key={status}>{statusName(status)}</option>)}</select></label>
+        <label>From<input type="date" {...fields.field('from')}/>{fields.feedback('from')}</label><label>Through<input type="date" {...fields.field('through')}/>{fields.feedback('through')}</label>
+        <label>Order status<select {...fields.field('status')}><option value="">All</option>{statuses.map(status => <option value={status} key={status}>{statusName(status)}</option>)}</select></label>
       </div><Button>Generate report</Button>
     </form>
     <Message error={error}>{data ? undefined : 'Loading reports…'}</Message>

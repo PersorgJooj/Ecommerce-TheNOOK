@@ -212,3 +212,13 @@ td a { display: inline-block; min-height: 44px; padding-block: 12px; text-decora
   .receipt .panel { border: 0; background: transparent; padding: 0; }
   .receipt small { color: #444; }
 }
+
+.field-error { color: var(--danger); font-size: .85rem; line-height: 1.35; font-weight: 600; }
+.field-hint { color: var(--muted); font-size: .82rem; font-weight: 400; }
+[aria-invalid=true] { border-color: var(--danger); }
+[aria-invalid=true]:focus-visible { outline-color: var(--danger); }
+.stock-adjust { display: grid; gap: 4px; }
+.stock-controls { display: flex; align-items: center; gap: 8px; }
+.stock-controls > input { width: 70px; }
+.pickup-verify { display: flex; flex-wrap: wrap; align-items: start; gap: 10px; }
+.pickup-verify button { margin-top: 24px; }

@@ -20,7 +20,7 @@ export async function createOrder(pool, user, request) {
       return { id: previous.rows[0].id }
     }
     const quote = await priceCart(db, lines, true)
-    if (quote.quote !== request.quote) throw new HttpError(409, 'Listing details changed. Refresh the quote.')
+    if (quote.quote !== request.quote) throw new HttpError(409, 'Listing details changed. Refresh the quote.', { code: 'QUOTE_CHANGED' })
     const orderId = randomUUID()
     await db.query(
       'INSERT INTO orders(id,user_id,request_key,request_hash,total,contact,phone,notes,pickup_location) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',

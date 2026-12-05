@@ -12,7 +12,7 @@ export const photos = multer({
   limits: { fileSize: 6 * 1024 * 1024, files: 5, fields: 20 },
   fileFilter: (_req, file, callback) => {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
-      return callback(new HttpError(400, 'Choose a JPEG, PNG or WebP image.'))
+      return callback(new HttpError(400, 'Choose a JPEG, PNG or WebP image.', { fields: { [file.fieldname]: 'Choose a JPEG, PNG or WebP image.' } }))
     }
     callback(null, true)
   }
@@ -25,7 +25,7 @@ async function normalize(file) {
     if ('image/' + metadata.format !== file.mimetype || (metadata.pages || 1) !== 1) throw new Error()
     return await image.rotate().resize({ width: 1600, height: 1600, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer()
   } catch {
-    throw new HttpError(400, 'An image is invalid or exceeds the supported dimensions.')
+    throw new HttpError(400, 'An image is invalid or exceeds the supported dimensions.', { fields: { [file.fieldname]: 'This image could not be read or is too large. Choose another photo.' } })
   }
 }
 
@@ -63,7 +63,9 @@ export async function saveProduct(pool, req, productId) {
       const front = updated.front?.[0] || previous?.front
       const back = updated.back?.[0] || previous?.back
       const details = updated.details || (req.body.clear_details === 'yes' ? [] : previous?.details || [])
-      if (!front || !back) throw new HttpError(400, 'Add separate front and back photos.')
+      if (!front || !back) throw new HttpError(400, 'Add separate front and back photos.', { fields: {
+        ...(!front && { front: 'Choose a front photo.' }), ...(!back && { back: 'Choose a back photo.' })
+      } })
       if (updated.front && previous) replaced.push(previous.front)
       if (updated.back && previous) replaced.push(previous.back)
       if (previous && details !== previous.details) replaced.push(...previous.details)

@@ -23,6 +23,12 @@ export const statusName = (status: string) => status.replaceAll('_', ' ')
 export const date = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date(value))
 export const labelStock = (stock: number) => stock === 0 ? 'Sold out' : stock === 1 ? 'Only 1 available' : stock + ' available'
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code?: string, public fields?: Record<string, string>) {
+    super(message)
+  }
+}
+
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const form = body instanceof FormData
   const unavailable = 'NOOK could not reach its local API. Start NOOK and check /api/health on this address, then try again.'
@@ -38,7 +44,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   }
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error(unavailable)
   const data = await response.json().catch(() => { throw new Error(unavailable) })
-  if (!response.ok) throw new Error(data?.error || 'The API request failed. Check /api/health and try again.')
+  if (!response.ok) throw new ApiError(data?.error || 'The API request failed. Check /api/health and try again.', response.status, data?.code, data?.fields)
   return data
 }
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'The request failed.'

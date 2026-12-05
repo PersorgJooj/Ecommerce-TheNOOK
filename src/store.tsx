@@ -3,7 +3,9 @@ import type { FormEvent, ReactNode } from 'react'
 import { ArrowDownRight, ArrowLeft, ArrowRight, PackageCheck, Search, ShoppingBag, UserRound } from 'lucide-react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from './components/ui/button'
-import { date, errorMessage, labelStock, money, request, statusName, useCart, useQuery, useSession } from './data'
+import { ApiError, date, errorMessage, labelStock, money, request, statusName, useCart, useQuery, useSession } from './data'
+import { contactInput, newAccountInput, profileInput, signInInput } from '../shared/validation.mjs'
+import { useFields } from './fields'
 import type { Category, Item, Line, Order, Product, Quote, User } from './data'
 
 export function Message({ error, children }: { error?: string; children?: ReactNode }) {
@@ -213,25 +215,28 @@ export function Auth() {
   const navigate = useNavigate()
   const { setUser } = useSession()
   const [error, setError] = useState('')
+  const fields = useFields(register ? newAccountInput : signInInput)
   const [busy, setBusy] = useState(false)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setBusy(true); setError('')
+    setError('')
+    const result = fields.validate(event.currentTarget)
+    if (!result.success) return
+    setBusy(true)
     try {
-      const input = Object.fromEntries(new FormData(event.currentTarget))
-      const user = await request<User>(register ? '/register' : '/login', 'POST', input)
+      const user = await request<User>(register ? '/register' : '/login', 'POST', result.data)
       setUser(user)
       const destination = /^\/(?![\\/])/.test(next) && !next.includes('\\') ? next : ''
       navigate(user.role === 'owner' ? '/owner' : destination || '/account', { replace: true })
-    } catch (error) { setError(errorMessage(error)) }
+    } catch (error) { if (!fields.fromApi(error)) setError(errorMessage(error)) }
     finally { setBusy(false) }
   }
   return <div className="wrap page"><section className="panel narrow">
     <h1>{register ? 'Create account' : 'Sign in'}</h1>
-    <form className="form" onSubmit={submit} key={pathname}>
-      {register && <label>Name<input name="name" required maxLength={100} autoComplete="name"/></label>}
-      <label>Email<input type="email" name="email" required autoComplete="email"/></label>
-      <label>Password<input type="password" name="password" required minLength={register ? 10 : undefined} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'}/></label>
+    <form className="form" ref={fields.formRef} noValidate onSubmit={submit} key={pathname}>
+      {register && <label>Name<input {...fields.field('name')} required maxLength={100} autoComplete="name"/>{fields.feedback('name')}</label>}
+      <label>Email<input type="email" {...fields.field('email')} required autoComplete="email"/>{fields.feedback('email')}</label>
+      <label>Password<input type="password" {...fields.field('password')} required minLength={register ? 10 : undefined} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'}/>{fields.feedback('password')}</label>
       <Message error={error}/><Button disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</Button>
     </form>
     <Link className="back-link" to={(register ? '/login' : '/register') + (next ? '?next=' + encodeURIComponent(next) : '')}>{register ? 'Already have an account? Sign in' : 'New to NOOK? Create an account'}</Link>
@@ -280,6 +285,9 @@ export function Checkout() {
   const lineKey = JSON.stringify(lines)
   const [quote, setQuote] = useState<Quote>()
   const [contact, setContact] = useState<{ contact: string; phone: string; notes: string }>()
+  const [draft, setDraft] = useState(() => ({ contact: user?.name || '', phone: '', notes: '' }))
+  const fields = useFields(contactInput)
+  const [quoteChanged, setQuoteChanged] = useState(false)
   const [ack, setAck] = useState(false)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
@@ -288,11 +296,15 @@ export function Checkout() {
   const navigate = useNavigate()
   useEffect(() => {
     let active = true
-    setQuote(undefined); setContact(undefined); setAck(false); setError('')
+    setQuote(undefined); setContact(undefined); setAck(false); setError(''); setQuoteChanged(false)
     const items = JSON.parse(lineKey) as Line[]
     if (items.length) request<Quote>('/quote', 'POST', items).then(data => {
       if (active) setQuote(data)
-    }).catch(error => { if (active) setError(errorMessage(error)) })
+    }).catch(error => {
+      if (!active) return
+      setError(errorMessage(error))
+      setQuoteChanged(error instanceof ApiError && error.code === 'STOCK_CHANGED')
+    })
     return () => { active = false }
   }, [lineKey, refresh])
   async function placeOrder() {
@@ -302,14 +314,22 @@ export function Checkout() {
       const order = await request<{ id: string }>('/orders', 'POST', { lines, quote: quote.quote, key, ...contact, acknowledged: ack })
       if (!buy) cart.clear()
       navigate('/account/orders/' + order.id, { replace: true })
-    } catch (error) { setError(errorMessage(error)) }
+    } catch (error) {
+      if (fields.fromApi(error, ['contact', 'phone', 'notes'])) {
+        setContact(undefined)
+        setAck(false)
+      } else {
+        setError(errorMessage(error))
+        setQuoteChanged(error instanceof ApiError && ['QUOTE_CHANGED', 'STOCK_CHANGED'].includes(error.code || ''))
+      }
+    }
     finally { setBusy(false) }
   }
   return <div className="wrap page">
     <Link className="back-link" to={buy ? '/shop/' + buy : '/cart'}><ArrowLeft size={17}/>{buy ? 'Back to garment' : 'Back to bag'}</Link>
     <h1>Checkout</h1>
     <Message error={error}>{!lines.length ? 'Your bag is empty.' : !quote ? 'Checking availability and prices…' : undefined}</Message>
-    {error && <div className="actions"><Button variant="secondary" onClick={() => { setRefresh(value => value + 1); setKey(crypto.randomUUID()) }}>Refresh quote</Button><Link to="/shop">Continue browsing</Link></div>}
+    {error && <div className="actions">{quoteChanged && <Button variant="secondary" onClick={() => { setRefresh(value => value + 1); setKey(crypto.randomUUID()) }}>Refresh quote</Button>}<Link to="/shop">Continue browsing</Link></div>}
     {quote && <div className="checkout">
       <section className="panel">
         <h2>{contact ? 'Simulated QR payment' : 'Pickup contact'}</h2>
@@ -317,15 +337,22 @@ export function Checkout() {
           <div className="qr-demo" aria-label="Non-scannable demo payment placeholder"><ShoppingBag size={40}/><strong>DEMO QR</strong><span>No payment collected</span></div>
           <p>The owner approves demo fulfillment after you submit the order. Payment remains unpaid.</p>
           <label className="check"><input type="checkbox" checked={ack} onChange={event => setAck(event.target.checked)}/> I understand this is a simulation.</label>
-          <div className="actions"><Button disabled={!ack || busy} onClick={() => void placeOrder()}>{busy ? 'Submitting…' : 'Confirm demo order'}</Button><Button variant="secondary" disabled={busy} onClick={() => { setContact(undefined); setAck(false); setKey(crypto.randomUUID()) }}>Edit contact</Button></div>
-        </> : <form className="form" onSubmit={event => {
+          <div className="actions"><Button disabled={!ack || busy || quoteChanged} onClick={() => void placeOrder()}>{busy ? 'Submitting…' : 'Confirm demo order'}</Button><Button variant="secondary" disabled={busy} onClick={() => { setContact(undefined); setAck(false); fields.clear() }}>Edit contact</Button></div>
+        </> : <form className="form" ref={fields.formRef} noValidate onSubmit={event => {
           event.preventDefault()
+          const result = fields.validate(event.currentTarget)
+          if (!result.success) return
           const form = new FormData(event.currentTarget)
-          setContact({ contact: String(form.get('contact')), phone: String(form.get('phone')), notes: String(form.get('notes')) })
+          const nextDraft = { contact: String(form.get('contact')), phone: String(form.get('phone')), notes: String(form.get('notes')) }
+          if (JSON.stringify(nextDraft) !== JSON.stringify(draft)) setKey(crypto.randomUUID())
+          setDraft(nextDraft)
+          setError('')
+          setContact(result.data)
         }}>
-          <label>Contact name<input name="contact" defaultValue={user?.name} autoComplete="name" maxLength={120} required/></label>
-          <label>Phone<input name="phone" type="tel" autoComplete="tel" pattern="[+0-9 ()\\-]{7,24}" required/></label>
-          <label>Pickup notes (optional)<textarea name="notes" maxLength={500}/></label>
+          <label>Contact name<input {...fields.field('contact')} defaultValue={draft.contact} autoComplete="name" maxLength={120} required/>{fields.feedback('contact')}</label>
+          <label>Phone<input {...fields.field('phone', 'phone-example')} defaultValue={draft.phone} type="tel" inputMode="tel" autoComplete="tel" maxLength={24} required/>
+            <span className="field-hint" id="phone-example">For example, 09171234567 or +639171234567.</span>{fields.feedback('phone')}</label>
+          <label>Pickup notes (optional)<textarea {...fields.field('notes')} defaultValue={draft.notes} maxLength={500}/>{fields.feedback('notes')}</label>
           <Button>Continue to demo payment<ArrowRight size={17}/></Button>
         </form>}
       </section>
@@ -350,17 +377,20 @@ export function Logout() {
 export function Account() {
   const { user, setUser } = useSession()
   const orders = useQuery<Order[]>('/orders')
+  const fields = useFields(profileInput)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   return <div className="wrap page"><div className="section-heading"><h1>Account</h1><Logout/></div>
-    <form className="panel form narrow" onSubmit={async event => {
+    <form className="panel form narrow" ref={fields.formRef} noValidate onSubmit={async event => {
       event.preventDefault(); setError(''); setNotice('')
+      const result = fields.validate(event.currentTarget)
+      if (!result.success) return
       try {
-        setUser(await request<User>('/account', 'PATCH', Object.fromEntries(new FormData(event.currentTarget))))
+        setUser(await request<User>('/account', 'PATCH', result.data))
         setNotice('Profile saved.')
-      } catch (error) { setError(errorMessage(error)) }
+      } catch (error) { if (!fields.fromApi(error)) setError(errorMessage(error)) }
     }}>
-      <h2>Profile</h2><p>{user?.email}</p><label>Name<input name="name" defaultValue={user?.name} required maxLength={100}/></label><Button>Save profile</Button><Message error={error}>{notice}</Message>
+      <h2>Profile</h2><p>{user?.email}</p><label>Name<input {...fields.field('name')} defaultValue={user?.name} required maxLength={100}/>{fields.feedback('name')}</label><Button>Save profile</Button><Message error={error}>{notice}</Message>
     </form>
     <section className="merch-section"><h2>Order history</h2><Message error={orders.error}>{orders.data ? orders.data.length ? undefined : 'No orders yet.' : 'Loading orders…'}</Message>
       {orders.data?.map(order => <Link className="order-link" key={order.id} to={'/account/orders/' + order.id}><span>{date(order.created_at)} · {order.id.slice(0,8).toUpperCase()}</span><span>{statusName(order.status)}</span><strong>{money(order.total)}</strong><ArrowRight size={18}/></Link>)}

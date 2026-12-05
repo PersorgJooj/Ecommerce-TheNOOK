@@ -90,6 +90,11 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
 
     const cart = [{ id: garment.id, quantity: 1 }]
     const quote = await expectStatus(post(buyerA, '/quote', cart), 200)
+    const invalidContact = await expectStatus(post(buyerA, '/orders', { ...quoted(cart, quote), contact: ' ', phone: '12345' }), 400)
+    assert.match(invalidContact.fields.contact, /contact name/)
+    assert.match(invalidContact.fields.phone, /Philippine mobile number/)
+    assert.doesNotMatch(JSON.stringify(invalidContact), /regex|pattern|\^/)
+    assert.equal((await expectStatus(visitor('/products/' + garment.id), 200)).stock, 1)
     await expectStatus(post(buyerA, '/orders', { ...quoted(cart, quote), quote: '0'.repeat(64), total: 1 }), 409)
     assert.equal((await expectStatus(visitor('/products/' + garment.id), 200)).stock, 1)
     const mixed = [...cart, { id: second.id, quantity: 1 }]
@@ -114,6 +119,7 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
     const receipt = await expectStatus(winner('/orders/' + id), 200)
     assert.equal(receipt.total, 24125)
     assert.equal(receipt.payment_status, 'unpaid')
+    assert.equal(receipt.phone, '+639171234567')
     assert.equal(receipt.code, null)
     assert.equal(receipt.items[0].name, edited.name)
     await expectStatus(transition(owner, id, 'complete', { code: '0'.repeat(24), confirmed: true }), 409)
