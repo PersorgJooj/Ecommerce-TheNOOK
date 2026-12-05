@@ -87,6 +87,11 @@ test('owner uploads a garment and fulfills a customer pickup', async ({ browser 
   await expect(buyer.getByRole('button', { name: 'Add to bag' })).toBeDisabled()
   await owner.getByRole('link', { name: 'Reports', exact: true }).click()
   await expect(owner.getByRole('cell', { name: 'completed', exact: true })).toBeVisible()
+  await owner.getByRole('link', { name: 'Products', exact: true }).click()
+  await owner.getByRole('row').filter({ hasText: garment }).getByRole('link', { name: 'Edit' }).click()
+  await owner.getByRole('combobox', { name: 'Listing status', exact: true }).selectOption('archived')
+  await owner.getByRole('button', { name: 'Save garment' }).click()
+  await expect(owner.getByRole('row').filter({ hasText: garment })).toContainText('archived')
   await owner.getByRole('button', { name: 'Sign out' }).click()
   await owner.goto('/owner')
   await expect(owner.getByRole('heading', { name: 'Sign in' })).toBeVisible()
@@ -96,19 +101,34 @@ test('owner uploads a garment and fulfills a customer pickup', async ({ browser 
 
 test('responsive storefront and owner screens have no page overflow', async ({ browser }, testInfo) => {
   const customer = await browser.newPage()
+  const guest = await browser.newPage()
   const owner = await browser.newPage()
-  await register(customer, 'Responsive customer')
+  await customer.goto('/login')
+  await customer.getByLabel('Email').fill(process.env.DEMO_CUSTOMER_EMAIL!)
+  await customer.getByLabel('Password').fill(process.env.DEMO_CUSTOMER_PASSWORD!)
+  await customer.getByRole('button', { name: 'Sign in' }).click()
+  await expect(customer.getByRole('heading', { name: 'Account', exact: true })).toBeVisible()
+  const receiptPath = await customer.locator('.order-link').first().getAttribute('href')
+  expect(receiptPath).toBeTruthy()
   await ownerLogin(owner)
   const first = await customer.request.get('/api/products')
   const products = await first.json() as { id: number; stock: number }[]
   const id = products.find(product => product.stock > 0)!.id
+  await customer.goto('/shop/' + id)
+  await customer.getByRole('button', { name: 'Add to bag' }).click()
+  await expect(customer.getByRole('link', { name: 'View bag' })).toBeVisible()
   const routes = [
     { name: 'home', path: '/', heading: /secondhand/i, page: customer },
     { name: 'catalog', path: '/shop', heading: 'Shop thrift', page: customer },
     { name: 'detail', path: '/shop/' + id, heading: /.+/, page: customer },
+    { name: 'login', path: '/login', heading: 'Sign in', page: guest },
+    { name: 'register', path: '/register', heading: 'Create account', page: guest },
+    { name: 'bag', path: '/cart', heading: 'Bag summary', page: customer },
     { name: 'checkout', path: '/checkout?buy=' + id, heading: 'Pickup contact', page: customer },
+    { name: 'receipt', path: receiptPath!, heading: 'Demo order receipt', page: customer },
     { name: 'overview', path: '/owner', heading: 'Overview', page: owner },
     { name: 'products', path: '/owner/products', heading: 'Products', page: owner },
+    { name: 'inventory', path: '/owner/inventory', heading: 'Inventory', page: owner },
     { name: 'add', path: '/owner/products/new', heading: 'Listing details', page: owner },
     { name: 'edit', path: '/owner/products/' + id, heading: 'Garment photos', page: owner }
   ]
@@ -118,7 +138,13 @@ test('responsive storefront and owner screens have no page overflow', async ({ b
       await page.goto(path)
       const target = name === 'detail' ? page.locator('.detail h1') : page.getByRole('heading', { name: heading, exact: typeof heading === 'string' })
       await expect(target).toBeVisible()
-      if (name === 'products') await expect(page.getByRole('table')).toBeVisible()
+      if (name === 'products' || name === 'inventory') await expect(page.getByRole('table')).toBeVisible()
+      if (name === 'home' || name === 'catalog') await expect(page.locator('.product-card').first()).toBeVisible()
+      if (name === 'home' || name === 'detail' || name === 'inventory') {
+        const photo = page.locator(name === 'home' ? '.hero-image img' : name === 'detail' ? '.detail-image' : '.table-product img').first()
+        await expect(photo).toHaveJSProperty('complete', true)
+        await expect.poll(() => photo.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      }
       const bodyWidth = await page.evaluate(() => document.documentElement.scrollWidth)
       expect(bodyWidth, name + ' at ' + width).toBeLessThanOrEqual(width)
       await page.screenshot({ path: testInfo.outputPath(name + '-' + width + '.png'), fullPage: true })
@@ -145,4 +171,99 @@ test('catalog filters, resets, and blocks purchase of sold-out listings', async 
   await page.getByRole('button', { name: 'Buy now' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   await expect(page).toHaveURL(/next=%2Fcheckout/)
+})
+
+test('customer login resumes checkout, reports failures, and restores the session after reload', async ({ page }) => {
+  await page.goto('/shop')
+  await page.getByRole('link', { name: /Concrete Graphic Tee/ }).click()
+  await page.getByRole('button', { name: 'Buy now' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  await page.getByLabel('Email').fill(process.env.DEMO_CUSTOMER_EMAIL!)
+  await page.getByLabel('Password').fill('invalid-demo-password')
+  const signIn = page.getByRole('button', { name: 'Sign in', exact: true })
+  await signIn.click()
+  await expect(page.getByRole('alert')).toHaveText('Email or password is incorrect.')
+  await page.route('**/api/login', route => route.abort('connectionrefused'))
+  await signIn.click()
+  await expect(page.getByRole('alert')).toContainText('/api/health')
+  await page.unroute('**/api/login')
+  await page.getByLabel('Password').fill(process.env.DEMO_CUSTOMER_PASSWORD!)
+  await signIn.click()
+  await expect(page.getByRole('heading', { name: 'Pickup contact' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Pickup contact' })).toBeVisible()
+  await page.getByRole('link', { name: 'Account', exact: true }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.goto('/account')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+})
+
+test('pickup contact validates before payment and survives step navigation and server feedback', async ({ page }) => {
+  await register(page, 'Pickup customer')
+  const response = await page.request.get('/api/products')
+  const products = await response.json() as { id: number; sku: string; stock: number }[]
+  const item = products.find(product => product.sku === 'NO-001' && product.stock > 0)!
+  await page.goto('/checkout?buy=' + item.id)
+  const name = page.getByLabel('Contact name')
+  const phone = page.getByRole('textbox', { name: /Phone/ })
+  const notes = page.getByLabel('Pickup notes (optional)')
+  const next = page.getByRole('button', { name: 'Continue to demo payment' })
+  await name.fill(' ')
+  await phone.fill('12345')
+  await notes.fill('Pick up after lunch')
+  await next.click()
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAttribute('aria-invalid', 'true')
+  await expect(phone).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByRole('heading', { name: 'Simulated QR payment' })).toBeHidden()
+  await name.fill('Pickup customer')
+  await phone.fill('09171234567')
+  await expect(phone).not.toHaveAttribute('aria-invalid', 'true')
+  await next.click()
+  await expect(page.getByRole('heading', { name: 'Simulated QR payment' })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit contact' }).click()
+  await expect(name).toHaveValue('Pickup customer')
+  await expect(phone).toHaveValue('09171234567')
+  await expect(notes).toHaveValue('Pick up after lunch')
+  await phone.fill('+639171234567')
+  await next.click()
+  await page.route('**/api/orders', route => {
+    expect(route.request().postDataJSON().phone).toBe('+639171234567')
+    return route.fulfill({ status: 400, json: { error: 'Check the submitted information and try again.', fields: { phone: 'Enter a Philippine mobile number.' } } })
+  })
+  await page.getByLabel('I understand this is a simulation.').check()
+  await page.getByRole('button', { name: 'Confirm demo order' }).click()
+  await expect(phone).toBeFocused()
+  await expect(phone).toHaveAttribute('aria-invalid', 'true')
+  await expect(phone).toHaveValue('+639171234567')
+  await expect(notes).toHaveValue('Pick up after lunch')
+  await expect(page.getByRole('button', { name: 'Refresh quote' })).toBeHidden()
+})
+
+test('owner forms show inline errors for missing listing fields, stock, pickup code and report dates', async ({ page }) => {
+  await ownerLogin(page)
+  await page.getByRole('link', { name: 'Add garment' }).click()
+  await page.getByRole('button', { name: 'Save garment' }).click()
+  await expect(page.getByRole('textbox', { name: /^Garment name/ })).toBeFocused()
+  await expect(page.getByText('Choose a front photo.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Choose a back photo.', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click()
+  const listing = page.getByRole('row').filter({ hasText: 'Concrete Graphic Tee' })
+  await listing.getByRole('button', { name: 'Apply' }).click()
+  await expect(listing.getByRole('spinbutton')).toBeFocused()
+  await expect(listing.getByText('Enter a whole number.', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Orders', exact: true }).click()
+  await page.getByLabel('Pickup code').fill('0000')
+  await page.getByRole('button', { name: 'Verify code' }).click()
+  await expect(page.getByRole('textbox', { name: /^Pickup code/ })).toBeFocused()
+  await expect(page.getByText(/Enter the 24-character pickup code/)).toBeVisible()
+
+  await page.getByRole('link', { name: 'Reports', exact: true }).click()
+  await page.getByLabel('From', { exact: true }).fill('2026-12-10')
+  await page.getByLabel('Through', { exact: true }).fill('2026-12-01')
+  await page.getByRole('button', { name: 'Generate report' }).click()
+  await expect(page.getByText('The end date must be on or after the start date.', { exact: true })).toBeVisible()
+  await expect(page.locator('input[name=through]')).toBeFocused()
 })

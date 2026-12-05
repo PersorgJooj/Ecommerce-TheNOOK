@@ -23,14 +23,28 @@ export const statusName = (status: string) => status.replaceAll('_', ' ')
 export const date = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date(value))
 export const labelStock = (stock: number) => stock === 0 ? 'Sold out' : stock === 1 ? 'Only 1 available' : stock + ' available'
 
+export class ApiError extends Error {
+  constructor(message: string, public status: number, public code?: string, public fields?: Record<string, string>) {
+    super(message)
+  }
+}
+
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const form = body instanceof FormData
-  const response = await fetch('/api' + path, {
-    method, headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
-    body: body === undefined ? undefined : form ? body : JSON.stringify(body)
-  })
-  const data = await response.json()
-  if (!response.ok) throw new Error(data.error || 'Request failed.')
+  const unavailable = 'NOOK could not reach its local API. Start NOOK and check /api/health on this address, then try again.'
+  let response: Response
+  try {
+    response = await fetch('/api' + path, {
+      method, credentials: 'same-origin',
+      headers: body && !form ? { 'Content-Type': 'application/json' } : undefined,
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body)
+    })
+  } catch {
+    throw new Error(unavailable)
+  }
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error(unavailable)
+  const data = await response.json().catch(() => { throw new Error(unavailable) })
+  if (!response.ok) throw new ApiError(data?.error || 'The API request failed. Check /api/health and try again.', response.status, data?.code, data?.fields)
   return data
 }
 export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'The request failed.'
@@ -54,8 +68,21 @@ export function useQuery<T>(path: string) {
   return { data, error, refresh }
 }
 export const useSession = create<{
-  user: User | null | undefined; setUser: (user: User | null) => void
-}>(set => ({ user: undefined, setUser: user => set({ user }) }))
+  user: User | null | undefined; error: string; setUser: (user: User | null) => void;
+  check: () => Promise<void>
+}>(set => ({
+  user: undefined, error: '',
+  setUser: user => set({ user, error: '' }),
+  check: async () => {
+    set({ user: undefined, error: '' })
+    try {
+      const user = await request<User | null>('/session')
+      set(state => state.user === undefined ? { user } : state)
+    } catch (error) {
+      set(state => state.user === undefined ? { error: errorMessage(error) } : state)
+    }
+  }
+}))
 
 export const useCart = create<{
   lines: Line[]; setQuantity: (id: number, quantity: number) => void; clear: () => void

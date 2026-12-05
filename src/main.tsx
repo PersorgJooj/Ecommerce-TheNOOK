@@ -3,16 +3,13 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom'
 import { Account, Auth, Cart, Catalog, Checkout, Detail, Home, Receipt, RequireRole, StoreLayout } from './store'
 import { Categories, Customers, Inventory, Listings, Orders, Overview, OwnerLayout, ProductEditor, Reports } from './owner'
-import { request, useSession } from './data'
-import type { User } from './data'
+import { useSession } from './data'
 import './style.css'
 
 function App() {
   const { pathname } = useLocation()
-  const setUser = useSession(state => state.setUser)
-  useEffect(() => {
-    request<User | null>('/session').then(setUser).catch(() => setUser(null))
-  }, [setUser])
+  const checkSession = useSession(state => state.check)
+  useEffect(() => { void checkSession() }, [checkSession])
   useEffect(() => { window.scrollTo(0,0) }, [pathname])
   return <Routes>
     <Route element={<StoreLayout/>}>

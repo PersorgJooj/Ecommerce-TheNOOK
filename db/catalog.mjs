@@ -12,5 +12,21 @@ export const garments = [
   ['Dusk Long Sleeve','Essentials','M','Lilac','Very good',290,1,'None observed.'],
   ['Loopback Sweatshirt','Outerwear','XL','Heather gray','Very good',510,1,'Light sleeve pilling.'],
   ['Indigo Stripe Shirt','Vintage Shirts','L','Blue and white','Good',345,1,'Light wear at the button placket.'],
-  ['Canvas Field Jacket','Outerwear','M','Sand','Fair',630,0,'Soft fading and scuffs on the cuffs.']
+  ['Canvas Field Jacket','Outerwear','M','Sand','Fair',630,0,'Soft fading and scuffs on the cuffs.'],
+  ['Washed Canvas Cap','Accessories','One size','Black','Very good',240,1,'Light wear along the brim.'],
+  ['Canvas Crossbody Pouch','Accessories','One size','Brown','Good',290,1,'Minor edge wear along the zip.']
 ]
+
+export async function seedCatalog(db) {
+  for (const category of new Set(garments.map(row => row[1]))) {
+    await db.query('INSERT INTO categories(name) VALUES($1) ON CONFLICT DO NOTHING', [category])
+  }
+  for (const [index, [name, category, size, color, condition, pesos, stock, flaws]] of garments.entries()) {
+    const sku = 'NO-' + String(index + 1).padStart(3, '0')
+    const stem = '/demo/' + sku.toLowerCase()
+    await db.query(
+      `INSERT INTO products(sku,name,category_id,brand,size,color,condition,measurements,description,flaws,price,stock,front,back,status)
+      VALUES($1,$2,(SELECT id FROM categories WHERE name=$3),'',$4,$5,$6,'',$7,$8,$9,$10,$11,$12,'published') ON CONFLICT(sku) DO NOTHING`,
+      [sku,name,category,size,color,condition,'Fictional thrift listing. Images are illustrative demo assets.',flaws,pesos*100,stock,stem+'-front.webp',stem+'-back.webp'])
+  }
+}
