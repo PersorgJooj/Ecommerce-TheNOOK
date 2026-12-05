@@ -87,3 +87,9 @@ Adjust the port and paths for your configuration. Keep backups private and outsi
 - **Owner sign-in fails after changing `.env`** — seeding keeps passwords for existing users. Use the original password or reset only a disposable demo database.
 - **Port already in use** — adjust `PORT` and the URL in `APP_ORIGIN` together. Windows process output is in `runtime/server.log` and `runtime/server-error.log`.
 - **Uploaded images missing after moving machines** — restore the matching upload directory alongside the database backup.
+
+### Diagnose sign-in from the local build
+
+Use the address printed by `scripts/start.ps1`. Open `/api/health` on that same address. HTTP 200 with `{"status":"ok"}` confirms the API can reach the authentication tables with its configured DB account. An HTTP 503 identifies a PostgreSQL connection, credential, schema, or permission problem. If the browser cannot connect, start NOOK and check `runtime/server-error.log`, the printed bind address, and whether another process owns the port. Check the browser Network tab for the status of `POST /api/login`; HTTP 401 means the credentials did not match, and HTTP 403 prompts you to check `APP_ORIGIN`. A secure cookie requires an HTTPS origin. Local HTTP uses the default `COOKIE_SECURE=false`.
+
+Use the original password set when each account was first seeded. Editing a demo password in `.env` changes new account provisioning only.

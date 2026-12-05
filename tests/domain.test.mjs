@@ -1,3 +1,4 @@
+import { allowsOrigin, webConfig } from '../server/local-config.mjs'
 import { describe, expect, it } from 'vitest'
 import { checkout, productInput, quoteFor } from '../server/domain.mjs'
 
@@ -24,5 +25,23 @@ describe('stock and quotes', () => {
     const input = { sku: 'DEMO', name: 'Shirt', category_id: 1, size: 'M', color: 'Black', condition: 'Good', description: 'Sample', flaws: 'None', price: 999, stock: 2, status: 'draft' }
     expect(productInput.safeParse(input).success).toBe(false)
     expect(productInput.safeParse({ ...input, identical: 'yes' }).success).toBe(true)
+  })
+})
+
+describe('local web configuration', () => {
+  it('uses the built server port by default and accepts same-port loopback aliases', () => {
+    const { origin } = webConfig({ PORT: '3110' })
+    expect(origin.origin).toBe('http://localhost:3110')
+    expect(allowsOrigin('http://127.0.0.1:3110', '127.0.0.1:3110', origin)).toBe(true)
+    expect(allowsOrigin('http://127.0.0.1:3110', 'localhost:3110', origin)).toBe(false)
+    expect(allowsOrigin('http://localhost:5173', 'localhost:5173', origin)).toBe(false)
+    expect(allowsOrigin('http://foreign.test:3110', 'foreign.test:3110', origin)).toBe(false)
+    expect(allowsOrigin(null, 'localhost:3110', origin)).toBe(false)
+  })
+  it('preserves the explicitly configured development origin and requires HTTPS for secure cookies', () => {
+    const { origin } = webConfig({ APP_ORIGIN: 'http://localhost:5173' })
+    expect(allowsOrigin('http://localhost:5173', 'localhost:5173', origin)).toBe(true)
+    expect(allowsOrigin('http://localhost:3100', 'localhost:3100', origin)).toBe(false)
+    expect(() => webConfig({ COOKIE_SECURE: 'true' })).toThrow(/HTTPS/)
   })
 })

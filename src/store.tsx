@@ -11,9 +11,9 @@ export function Message({ error, children }: { error?: string; children?: ReactN
   return children ? <p className="muted" role="status">{children}</p> : null
 }
 export function RequireRole({ role }: { role: User['role'] }) {
-  const { user } = useSession()
+  const { user, error, check } = useSession()
   const { pathname, search } = useLocation()
-  if (user === undefined) return <main className="wrap page"><Message>Checking session…</Message></main>
+  if (user === undefined) return <div className="wrap page"><Message error={error}>Checking session…</Message>{error && <Button onClick={() => void check()}>Retry session check</Button>}</div>
   if (!user) return <Navigate to={'/login?next=' + encodeURIComponent(pathname + search)} replace />
   if (user.role !== role) return <main className="wrap page"><Message error="This account cannot access that page." /><Link to="/">Return to the shop</Link></main>
   return <Outlet />
@@ -231,7 +231,7 @@ export function Auth() {
     <form className="form" onSubmit={submit} key={pathname}>
       {register && <label>Name<input name="name" required maxLength={100} autoComplete="name"/></label>}
       <label>Email<input type="email" name="email" required autoComplete="email"/></label>
-      <label>Password<input type="password" name="password" required minLength={10} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'}/></label>
+      <label>Password<input type="password" name="password" required minLength={register ? 10 : undefined} maxLength={72} autoComplete={register ? 'new-password' : 'current-password'}/></label>
       <Message error={error}/><Button disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</Button>
     </form>
     <Link className="back-link" to={(register ? '/login' : '/register') + (next ? '?next=' + encodeURIComponent(next) : '')}>{register ? 'Already have an account? Sign in' : 'New to NOOK? Create an account'}</Link>

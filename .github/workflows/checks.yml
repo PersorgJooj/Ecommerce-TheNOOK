@@ -51,3 +51,30 @@ jobs:
         with:
           name: playwright-results
           path: test-results/
+  windows-scripts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.12.0'
+      - name: Check scripts with Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in Get-ChildItem scripts/*.ps1) {
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+              if ($errors.Count) { throw "$($file.Name) contains a PowerShell parse error: $errors" }
+          }
+          . ./scripts/node-tools.ps1
+          $node = Get-NookNode
+          $npm = Get-NookNpm
+          if ((& $node --version) -ne 'v24.12.0') { throw 'Unexpected Node.js version' }
+          & $npm --version
+          if ($LASTEXITCODE -ne 0) { throw 'npm is unavailable' }
+          npm.cmd ci
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          $config = (& $node server/local-config.mjs web) | ConvertFrom-Json
+          if ($config.port -ne 3100) { throw 'Unexpected default port' }

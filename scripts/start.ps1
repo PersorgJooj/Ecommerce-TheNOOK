@@ -1,17 +1,27 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
-$node = (Get-Command node).Source
+. (Join-Path $PSScriptRoot 'node-tools.ps1')
+$node = Get-NookNode
 foreach ($path in @('.env', 'dist/index.html', 'node_modules')) {
     if (!(Test-Path $path)) { throw 'Run scripts/setup.ps1 first.' }
 }
-$port = & $node --env-file=.env -p 'process.env.PORT || 3100'
-if ($LASTEXITCODE -ne 0) { throw 'Could not load the local application port.' }
+$configJson = & $node 'server/local-config.mjs' 'web'
+if ($LASTEXITCODE -ne 0) { throw 'Check PORT, HOST, APP_ORIGIN, and COOKIE_SECURE in .env.' }
+$config = $configJson | ConvertFrom-Json
+$port = $config.port
+$healthUrl = $config.url + '/api/health'
 if (Test-Path 'runtime/nook-server.json') {
     $previous = Get-Content 'runtime/nook-server.json' | ConvertFrom-Json
     $running = Get-Process -Id $previous.ProcessId -ErrorAction SilentlyContinue
     if ($running -and $running.StartTime.ToUniversalTime().Ticks.ToString() -eq $previous.StartTicks) {
-        Write-Host "NOOK is already running on port $port."
-        return
+        try {
+            $health = Invoke-RestMethod $healthUrl -TimeoutSec 5
+            if ($health.status -ne 'ok') { throw 'Unexpected API health response.' }
+            Write-Host "NOOK is already running at $($config.url)."
+            return
+        } catch {
+            throw "NOOK is running on port $port, but its database health check failed. Check PostgreSQL and runtime/server-error.log."
+        }
     }
     Remove-Item 'runtime/nook-server.json'
 }
@@ -26,11 +36,12 @@ for ($attempt = 0; $attempt -lt 30; $attempt++) {
     $process.Refresh()
     if ($process.HasExited) { break }
     try {
-        $health = Invoke-RestMethod "http://localhost:$port/api/health" -TimeoutSec 1
-        if ($health.status -eq 'ok') { Write-Host "NOOK is running at http://localhost:$port"; return }
+        $health = Invoke-RestMethod $healthUrl -TimeoutSec 5
+        if ($health.status -eq 'ok') { Write-Host "NOOK is running at $($config.url) (configured origin $($config.origin))."; return }
     } catch {
+        $healthError = $_.ErrorDetails.Message
         Start-Sleep -Milliseconds 300
     }
 }
 & (Join-Path $PSScriptRoot 'stop.ps1')
-throw 'NOOK or PostgreSQL failed the readiness check. See runtime/server-error.log.'
+throw "NOOK failed the readiness check at $healthUrl. Check PostgreSQL, DATABASE_URL, and runtime/server-error.log. $healthError"

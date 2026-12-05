@@ -6,7 +6,8 @@ import bcrypt from 'bcryptjs'
 import express from 'express'
 import multer from 'multer'
 import { z, ZodError } from 'zod'
-import { makePool } from './db.mjs'
+import { databaseFailure, makePool } from './db.mjs'
+import { allowsOrigin, webConfig } from './local-config.mjs'
 import { checkout, digest, HttpError, id, lineItems, login, required, uuid } from './domain.mjs'
 import { changeOrder, createOrder, priceCart } from './orders.mjs'
 import { photos, saveProduct, uploadDir } from './products.mjs'
@@ -14,11 +15,10 @@ import { photos, saveProduct, uploadDir } from './products.mjs'
 const pool = makePool(process.env.DATABASE_URL)
 const app = express()
 const api = express.Router()
-const port = Number(process.env.PORT || 3100)
-const secure = process.env.COOKIE_SECURE === 'true'
+const { port, host, origin, secure, localUrl } = webConfig()
+pool.on('error', error => console.error('Idle PostgreSQL connection lost:', error.code || error.name))
 const cookieName = secure ? '__Host-nook-session' : 'nook-session'
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure, path: '/' }
-const origin = new URL(process.env.APP_ORIGIN || 'http://localhost:5173').origin
 const pickupCode = z.string().trim().toUpperCase().regex(/^[A-F0-9]{24}$/)
 const dummyPassword = await bcrypt.hash(randomBytes(32).toString('hex'), 12)
 
@@ -32,10 +32,14 @@ app.use('/uploads', (_req, res) => res.sendStatus(404))
 app.use('/api', api)
 api.use((req, res, next) => {
   res.set('Cache-Control', 'no-store')
-  if (!['GET', 'HEAD'].includes(req.method) && req.get('origin') !== origin) {
-    return next(new HttpError(403, 'Request origin is not allowed.'))
+  if (!['GET', 'HEAD'].includes(req.method) && !allowsOrigin(req.get('origin'), req.get('host'), origin)) {
+    return next(new HttpError(403, 'Open NOOK at ' + origin.origin + ' or check APP_ORIGIN in .env, then restart NOOK.'))
   }
   next()
+})
+api.get('/health', async (_req, res) => {
+  await pool.query('SELECT u.id,s.token_hash FROM users u LEFT JOIN sessions s ON s.user_id=u.id LIMIT 0')
+  res.json({ status: 'ok' })
 })
 api.use(express.json({ limit: '64kb' }))
 api.use(async (req, _res, next) => {
@@ -80,11 +84,6 @@ function rateLimit(max, period, getKey) {
 const limitAuth = rateLimit(25, 60_000, req => req.ip)
 const limitPickup = rateLimit(15, 60_000, req => req.user.id)
 const limitRedeem = rateLimit(15, 60_000, req => req.user.id)
-const health = async (_req, res) => {
-  await pool.query('SELECT 1')
-  res.json({ status: 'ok' })
-}
-api.get('/health', health)
 api.get('/session', (req, res) => res.json(req.user || null))
 
 async function setSession(req, res, user) {
@@ -208,9 +207,14 @@ app.use((error, _req, res, _next) => {
   if (error.code === '23505') return res.status(409).json({ error: 'That email, SKU or category name already exists.' })
   if (error.code === '23503') return res.status(400).json({ error: 'Choose an existing category.' })
   if (error.status === 400 || error.status === 413) return res.status(error.status).json({ error: 'Invalid request body.' })
+  const databaseMessage = databaseFailure(error)
+  if (databaseMessage) {
+    console.error('PostgreSQL request failed:', error.code || error.name)
+    return res.status(503).json({ error: databaseMessage })
+  }
   console.error('Request failed:', error.code || error.name)
   res.status(500).json({ error: 'The request failed. Try again.' })
 })
 
-const server = app.listen(port, process.env.HOST || '127.0.0.1', () => console.log('NOOK API listening on ' + port))
+const server = app.listen(port, host, () => console.log('NOOK API listening at ' + localUrl))
 for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => server.close(() => pool.end()))
