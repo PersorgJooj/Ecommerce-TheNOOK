@@ -132,7 +132,9 @@ test('catalog filters, resets, and blocks purchase of sold-out listings', async 
   await page.getByRole('combobox', { name: 'Availability', exact: true }).selectOption('sold')
   await expect(page.getByText('1 garment', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: /Cherry Ringer Tee/ }).click()
-  await expect(page.getByText('Sold out', { exact: true })).toBeVisible()
+  const detail = page.locator('.detail')
+  await expect(detail.getByRole('heading', { name: 'Cherry Ringer Tee' })).toBeVisible()
+  await expect(detail.getByText('Sold out', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to bag' })).toBeDisabled()
   await page.getByRole('link', { name: 'Continue browsing' }).click()
   await page.getByLabel('Max ₱').fill('250')
@@ -142,5 +144,5 @@ test('catalog filters, resets, and blocks purchase of sold-out listings', async 
   await page.getByRole('link', { name: /Concrete Graphic Tee/ }).click()
   await page.getByRole('button', { name: 'Buy now' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
-  await expect(page).toHaveURL(/next=%2Fcheckout/);
+  await expect(page).toHaveURL(/next=%2Fcheckout/)
 })
