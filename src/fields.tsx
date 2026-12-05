@@ -10,6 +10,7 @@ const formValues = (form: HTMLFormElement) => Object.fromEntries(new FormData(fo
 export function useFields<T>(schema: ZodType<T>, values: (form: HTMLFormElement) => unknown = formValues) {
   const prefix = useId()
   const formRef = useRef<HTMLFormElement>(null)
+  const remote = useRef(new Set<string>())
   const [errors, setErrors] = useState<Errors>({})
   const [shouldFocus, setShouldFocus] = useState(false)
 
@@ -24,6 +25,7 @@ export function useFields<T>(schema: ZodType<T>, values: (form: HTMLFormElement)
     setShouldFocus(true)
   }
   const validate = (form: HTMLFormElement) => {
+    remote.current.clear()
     const result = schema.safeParse(values(form))
     if (result.success) setErrors({})
     else show(fieldErrors(result.error))
@@ -44,14 +46,11 @@ export function useFields<T>(schema: ZodType<T>, values: (form: HTMLFormElement)
     'aria-invalid': errors[name] ? true : undefined,
     'aria-describedby': [hint, errors[name] && prefix + name].filter(Boolean).join(' ') || undefined,
     onBlur: (event: FocusEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-      if (event.currentTarget.form) updateField(event.currentTarget.form, name)
+      if (event.currentTarget.form && !remote.current.has(name)) updateField(event.currentTarget.form, name)
     },
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-      if (Object.keys(errors).length && event.currentTarget.form) {
-        const result = schema.safeParse(values(event.currentTarget.form))
-        const next = result.success ? {} : fieldErrors(result.error)
-        setErrors(previous => Object.fromEntries(Object.keys(previous).filter(key => next[key]).map(key => [key, next[key]])))
-      }
+      remote.current.delete(name)
+      if (errors[name] && event.currentTarget.form) updateField(event.currentTarget.form, name)
     }
   })
   const feedback = (name: string) => errors[name] ? <span className="field-error" id={prefix + name}>{errors[name]}</span> : null
@@ -60,8 +59,9 @@ export function useFields<T>(schema: ZodType<T>, values: (form: HTMLFormElement)
     const matching = Object.fromEntries(Object.entries(error.fields).filter(([name]) =>
       names ? names.includes(name) : Boolean(formRef.current?.elements.namedItem(name))))
     if (!Object.keys(matching).length) return false
+    remote.current = new Set(Object.keys(matching))
     show(matching)
     return true
   }
-  return { validate, field, feedback, fromApi, formRef, clear: () => setErrors({}) }
+  return { validate, field, feedback, fromApi, formRef, clear: () => { remote.current.clear(); setErrors({}) } }
 }
