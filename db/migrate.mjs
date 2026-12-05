@@ -21,7 +21,13 @@ try {
       const { rows: [runtime] } = await db.query('SELECT rolsuper,rolcreatedb,rolcreaterole FROM pg_roles WHERE rolname=$1', [role])
       if (!runtime || runtime.rolsuper || runtime.rolcreatedb || runtime.rolcreaterole) throw new Error('DATABASE_URL must use an existing restricted PostgreSQL login.')
       await db.query('GRANT USAGE ON SCHEMA public TO "' + role + '"')
-      await db.query('GRANT SELECT,INSERT,UPDATE ON users,categories,products,orders,order_items,pickup_codes,order_events TO "' + role + '"')
+      const grantee = '"' + role + '"'
+      await db.query('REVOKE ALL ON users,categories,products,orders,order_items,pickup_codes,order_events,sessions FROM ' + grantee)
+      await db.query('GRANT SELECT,INSERT ON users,categories,products,orders,order_items,pickup_codes,order_events TO ' + grantee)
+      await db.query('GRANT UPDATE ON categories,products TO ' + grantee)
+      await db.query('GRANT UPDATE(name) ON users TO ' + grantee)
+      await db.query('GRANT UPDATE(status) ON orders TO ' + grantee)
+      await db.query('GRANT UPDATE(invalidated_at) ON pickup_codes TO ' + grantee)
       await db.query('GRANT SELECT,INSERT,DELETE ON sessions TO "' + role + '"')
       await db.query('GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "' + role + '"')
     }

@@ -138,7 +138,7 @@ export function Catalog() {
         <label>Availability<select value={value('stock')} onChange={event => update('stock', event.target.value)}><option value="">All</option><option value="available">Available</option><option value="sold">Sold out</option></select></label>
       </aside>
       <section>
-        <div className="section-heading catalog-toolbar"><p aria-live="polite">{filtered?.length ?? '…'} garments{term ? ' for “' + value('q') + '”' : ''}</p><label>Sort<select value={value('sort')} onChange={event => update('sort', event.target.value)}><option value="">Latest</option><option value="low">Price low to high</option><option value="high">Price high to low</option><option value="name">Name</option></select></label></div>
+        <div className="section-heading catalog-toolbar"><p aria-live="polite">{filtered?.length ?? '…'} {filtered?.length === 1 ? 'garment' : 'garments'}{term ? ' for “' + value('q') + '”' : ''}</p><label>Sort<select value={value('sort')} onChange={event => update('sort', event.target.value)}><option value="">Latest</option><option value="low">Price low to high</option><option value="high">Price high to low</option><option value="name">Name</option></select></label></div>
         <Message error={products.error || categories.error}>{filtered ? filtered.length ? undefined : 'No garments match these filters.' : 'Loading garments…'}</Message>
         <div className="product-grid catalog-grid">{filtered?.map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>

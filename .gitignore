@@ -4,3 +4,6 @@ dist/
 runtime/
 playwright-report/
 test-results/
+*.dump
+*.backup
+nook-upload-backup/
