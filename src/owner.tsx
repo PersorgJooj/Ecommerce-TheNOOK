@@ -249,7 +249,7 @@ export function Orders() {
     finally { setBusy(false) }
   }
   const orders = data?.filter(order => !status || order.status === status)
-  return <><OwnerHeading title="Orders"/><Message error={error || actionError}>{notice}</Message>
+  return <><OwnerHeading title="Orders"><Button variant="secondary" onClick={refresh}>Refresh orders</Button></OwnerHeading><Message error={error || actionError}>{notice}</Message>
     <section className="panel form"><h2>Verify pickup</h2>
       <form className="pickup-verify" ref={fields.formRef} noValidate onSubmit={async event => {
         event.preventDefault(); setReview(undefined); setActionError(''); setNotice('')

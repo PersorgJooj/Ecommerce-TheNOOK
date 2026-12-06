@@ -10,7 +10,7 @@ if (process.argv[2] !== 'RESET' || ![runtime, admin].every(url => local.has(url.
 const pool = makePool(admin.href)
 try {
   await transaction(pool, client => client.query(
-    'TRUNCATE order_events,pickup_codes,order_items,orders,sessions,products,categories,users RESTART IDENTITY'
+    'TRUNCATE reports,sales_transactions,payments,inventory_reservations,order_events,pickup_codes,order_items,orders,sessions,products,categories,users RESTART IDENTITY'
   ))
   console.log('Local database records reset. Uploaded image files were retained.')
 } finally {
