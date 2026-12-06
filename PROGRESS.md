@@ -53,3 +53,7 @@ Lint, TypeScript, the production build, 15 unit tests, PostgreSQL integration, a
 Migration `003.sql` archives legacy seeded listings that still use either generated view. The running Cloud catalog went from 16 generated listings to zero. Total product rows, stock units, and orders were unchanged at 31, 16, and 32. A repeat catalog refresh did not restore any generated products. A fresh database had zero products after normal setup. Test fixtures were loaded only into a separate disposable database.
 
 Lint, TypeScript, build, 15 unit tests, PostgreSQL integration, the restart check, and all six Chromium tests passed. Desktop and mobile captures confirmed the empty storefront and the real NOOK shop photograph.
+
+## Wikimedia garment sourcing, 2026-12-06
+
+Verified destination access to the Commons API and upload host. Reviewed per-file CC0 metadata and visually compared the downloaded front and back of two Met collection garments. Decoded all four local WebPs and recorded their sources in docs/ASSET_CREDITS.md. This asset-only change adds no listings or database writes.
