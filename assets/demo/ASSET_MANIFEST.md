@@ -21,6 +21,6 @@ The runtime catalog uses 32 locally optimized WebP images for 16 fictional items
 | NO-015 | Washed Canvas Cap | `no-015-front.webp`, `no-015-back.webp` |
 | NO-016 | Canvas Crossbody Pouch | `no-016-front.webp`, `no-016-back.webp` |
 
-`public/demo/nook-editorial.webp` is an original generated editorial rack image inspired by the supplied shop photos. The shop photos and original tee pair remain source references. The runtime logo is a tight crop of the supplied NOOK artwork in `assets/brand/nook-logo.webp`.
+`public/demo/nook-shop-rack.webp` is the actual shop photo used on the homepage and sign-in screen. The original tee pair remains a reference. See the [asset credits](../../docs/ASSET_CREDITS.md) for the photo provenance. The runtime logo is a tight crop of the supplied NOOK artwork in `assets/brand/nook-logo.webp`.
 
 The established `/demo/no-001-*` through `/demo/no-014-*` URLs now serve the refreshed images. Existing database mappings, quantities, statuses and owner photo replacements continue to work. Run `npm run db:catalog` to add the two new accessory SKUs to an existing install. The seed inserts only missing SKUs and never updates existing listing records.

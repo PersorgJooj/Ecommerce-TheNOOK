@@ -41,3 +41,9 @@ Assets are generated photographic-style samples and reconstructed backs. The sup
 - Migration `002.sql` passed on a fresh PostgreSQL 17 database and on a separate restored copy of the previous synthetic demo. The copied-data test compared existing rows, reapplied the migrator, verified no historical payment or sale backfill, and exercised legacy approval and cancellation without a second deduction. The original database and upload files were separate from these tests. The runtime role could reverse a sale but could not edit its amount, delete payments, or edit/delete report snapshots.
 - Chromium checked page width at 360, 390, 768 and 1440 px and exercised the complete reserve → simulated QR → confirm → prepare → pickup flow. Reviewed checkout, pending order, storefront, inventory, report and owner screens using the design rules in DESIGN.md.
 - See [SRS traceability](docs/SRS_COMPLIANCE.md) and [upgrade and rollback instructions](LOCAL_SETUP.md).
+
+## Real NOOK photography
+
+Reviewed eight supplied shop photographs. Accepted one real rack photo for the homepage and sign-in editorial areas. It is served locally from an existing optimized WebP. Acquired zero standalone product photographs, updated zero seeded products, and verified zero front/back pairs. The supplied photos show overlapping merchandise or one-sided shop views. The Cloud proxy denied requests to the external photography and license sources that were checked. [Asset credits and exclusions](docs/ASSET_CREDITS.md)
+
+Lint, TypeScript, the production build, 15 unit tests, PostgreSQL integration, and six Chromium tests passed on the editorial change. A browser check decoded both editorial images at 1440 px and 390 px, confirmed local requests and no image errors, and captured the updated homepage at both sizes. The asset change requires no catalog or database write. The product photo replacement and updated product-gallery verification are still pending.

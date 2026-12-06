@@ -72,7 +72,7 @@ export function Home() {
   const categories = useQuery<Category[]>('/categories')
   return <>
     <section className="hero">
-      <div className="hero-image"><img src="/demo/nook-editorial.webp" alt="Washed graphic tees, a striped shirt, and vintage layers on a thrift rack" fetchPriority="high" /></div>
+      <div className="hero-image"><img src="/demo/nook-shop-rack.webp" alt="Graphic tees on hangers inside the NOOK thrift shop" fetchPriority="high" /></div>
       <div className="wrap hero-inner">
         <div className="hero-copy">
           <p className="eyebrow">NOOK THRIFT</p>
@@ -237,7 +237,7 @@ export function Auth() {
     finally { setBusy(false) }
   }
   return <div className="wrap auth-page">
-    <div className="auth-editorial"><img src="/demo/nook-editorial.webp" alt="" /></div>
+    <div className="auth-editorial"><img src="/demo/nook-shop-rack.webp" alt="" /></div>
     <section className="auth-content">
     <h1>{register ? 'Create account' : 'Sign in'}</h1>
     <form className="form" ref={fields.formRef} noValidate onSubmit={submit} key={pathname}>
