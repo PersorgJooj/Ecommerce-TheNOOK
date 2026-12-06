@@ -25,7 +25,7 @@ npm run build
 npm start
 ```
 
-Run `npm run db:examples` after seeding if you want two sample orders. If PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm`.
+The catalog starts empty. Sign in as the owner to publish garments with real front and back photos. If PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm`.
 
 ## Everyday startup
 
