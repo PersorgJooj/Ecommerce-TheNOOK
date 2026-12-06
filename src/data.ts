@@ -7,21 +7,25 @@ export type Category = { id: number; name: string }
 export type Product = {
   id: number; sku: string; name: string; category_id: number; category: string; brand: string;
   size: string; color: string; condition: string; measurements: string; description: string;
-  flaws: string; price: number; stock: number; front: string; back: string; details: string[];
+  flaws: string; price: number; stock: number; physical_stock: number; reserved_stock: number; front: string; back: string; details: string[];
   status: 'draft' | 'published' | 'archived'
 }
 export type Line = { id: number; quantity: number }
 export type Item = Line & Pick<Product, 'sku' | 'name' | 'size' | 'color' | 'condition' | 'price'>
 export type Order = {
   id: string; total: number; status: string; created_at: string; contact: string; phone: string;
-  notes: string; code?: string; pickup_location: string; items: Item[]
+  notes: string; code?: string; legacy_stock_deducted: boolean; reservation_expires_at: string | null;
+  simulated_payment_acknowledged_at: string | null; simulated_payment_confirmed_at: string | null; pickup_location: string; items: Item[]
 }
 export type Quote = { rows: Item[]; total: number; quote: string }
 export const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 export const money = (centavos: number) => pesos.format(centavos / 100)
 export const statusName = (status: string) => status.replaceAll('_', ' ')
 export const date = (value: string) => new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(new Date(value))
-export const labelStock = (stock: number) => stock === 0 ? 'Sold out' : stock === 1 ? 'Only 1 available' : stock + ' available'
+export function labelStock(stock: number, reserved = 0) {
+  if (stock === 0) return reserved ? 'Temporarily reserved' : 'Sold out'
+  return stock === 1 ? 'Only 1 available' : stock + ' available'
+}
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code?: string, public fields?: Record<string, string>) {

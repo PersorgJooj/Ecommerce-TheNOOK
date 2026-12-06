@@ -14,7 +14,7 @@ export const lineItems = z.array(z.object({
 
 export const checkout = contactInput.extend({
   lines: lineItems, quote: z.string().regex(/^[0-9a-f]{64}$/), key: uuid,
-  acknowledged: z.literal(true)
+  acknowledged: z.literal(true).optional()
 })
 
 export class HttpError extends Error {

@@ -5,6 +5,7 @@ import multer from 'multer'
 import sharp from 'sharp'
 import { transaction } from './db.mjs'
 import { HttpError, productInput } from './domain.mjs'
+import { availableStock } from './inventory.mjs'
 
 export const uploadDir = resolve(process.env.UPLOAD_DIR || 'runtime/uploads')
 export const photos = multer({
@@ -78,7 +79,11 @@ export async function saveProduct(pool, req, productId) {
       const sql = productId
         ? 'UPDATE products SET ' + assignments.join(',') + ' WHERE id=$' + (parameters.push(productId))
         : 'INSERT INTO products(' + columns.join(',') + ') VALUES(' + placeholders.join(',') + ')'
-      return (await db.query(sql + ' RETURNING *', parameters)).rows[0]
+      const { rows: [savedProduct] } = await db.query(sql + ' RETURNING id', parameters)
+      const { rows: [product] } = await db.query(
+        'SELECT p.*, ' + availableStock + ' FROM products p JOIN inventory i ON p.id=i.product_id WHERE p.id=$1', [savedProduct.id]
+      )
+      return product
     })
   } catch (error) {
     await Promise.all(saved.map(removeUpload))

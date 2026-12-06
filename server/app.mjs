@@ -10,8 +10,10 @@ import { databaseFailure, makePool } from './db.mjs'
 import { allowsOrigin, webConfig } from './local-config.mjs'
 import { checkout, digest, HttpError, id, lineItems, uuid } from './domain.mjs'
 import { categoryInput, fieldErrors, inventoryInput, newAccountInput, pickupCodeInput, profileInput, reportInput, signInInput } from '../shared/validation.mjs'
-import { changeOrder, createOrder, priceCart } from './orders.mjs'
+import { acknowledgeSimulatedPayment, changeOrder, createOrder, priceCart } from './orders.mjs'
 import { photos, saveProduct, uploadDir } from './products.mjs'
+import { adjustInventory, availableStock, expireReservations } from './inventory.mjs'
+import { generateReport } from './reports.mjs'
 
 const pool = makePool(process.env.DATABASE_URL)
 const app = express()
@@ -38,7 +40,7 @@ api.use((req, res, next) => {
   next()
 })
 api.get('/health', async (_req, res) => {
-  await pool.query('SELECT u.id,s.token_hash FROM users u LEFT JOIN sessions s ON s.user_id=u.id LIMIT 0')
+  await pool.query('SELECT u.id,s.token_hash FROM users u LEFT JOIN sessions s ON s.user_id=u.id LEFT JOIN payments p ON false LIMIT 0')
   res.json({ status: 'ok' })
 })
 api.use(express.json({ limit: '64kb' }))
@@ -119,7 +121,8 @@ api.patch('/account', role(), async (req, res) => {
   res.json(user)
 })
 
-const productSelect = 'SELECT p.*, c.name AS category FROM products p JOIN categories c ON c.id=p.category_id'
+const productSelect = 'SELECT p.*, c.name AS category, ' + availableStock +
+  ' FROM products p JOIN categories c ON c.id=p.category_id JOIN inventory i ON i.product_id=p.id'
 api.get('/categories', async (_req, res) => res.json((await pool.query('SELECT * FROM categories ORDER BY name')).rows))
 api.get('/products', async (_req, res) => res.json((await pool.query(productSelect + " WHERE p.status='published' ORDER BY p.created_at DESC,p.id")).rows))
 api.get('/products/:id', async (req, res) => {
@@ -127,14 +130,22 @@ api.get('/products/:id', async (req, res) => {
   if (!product) throw new HttpError(404, 'Listing is unavailable.')
   res.json(product)
 })
-api.post('/quote', role('customer'), async (req, res) => res.json(await priceCart(pool, lineItems.parse(req.body))))
+api.post('/quote', role('customer'), async (req, res) => {
+  const lines = lineItems.parse(req.body)
+  await expireReservations(pool)
+  res.json(await priceCart(pool, lines))
+})
 api.post('/orders', role('customer'), async (req, res) => res.json(await createOrder(pool, req.user, checkout.parse(req.body))))
 api.get('/orders', role('customer'), async (req, res) => {
   res.json((await pool.query('SELECT id,total,status,created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id])).rows)
 })
+api.post('/orders/:id/payment-acknowledgement', role('customer'), async (req, res) => {
+  await acknowledgeSimulatedPayment(pool, uuid.parse(req.params.id), req.user.id)
+  res.json({ acknowledged: true })
+})
 api.get('/orders/:id', role('customer'), async (req, res) => {
   const { rows: [order] } = await pool.query(
-    "SELECT o.id,o.status,o.total,o.created_at,o.pickup_location,o.payment_status,o.contact,o.phone, CASE WHEN o.status='ready_for_pickup' THEN pc.code END AS code FROM orders o LEFT JOIN pickup_codes pc ON pc.order_id=o.id AND pc.invalidated_at IS NULL WHERE o.id=$1 AND o.user_id=$2",
+    "SELECT o.id,o.status,o.total,o.created_at,o.pickup_location,o.payment_status,o.contact,o.phone,o.legacy_stock_deducted,o.reservation_expires_at,p.acknowledged_at AS simulated_payment_acknowledged_at,p.confirmed_at AS simulated_payment_confirmed_at, CASE WHEN o.status='ready_for_pickup' THEN pc.code END AS code FROM orders o LEFT JOIN payments p ON p.order_id=o.id LEFT JOIN pickup_codes pc ON pc.order_id=o.id AND pc.invalidated_at IS NULL WHERE o.id=$1 AND o.user_id=$2",
     [uuid.parse(req.params.id), req.user.id])
   if (!order) throw new HttpError(404, 'Order not found.')
   const { rows } = await pool.query('SELECT snapshot FROM order_items WHERE order_id=$1 ORDER BY product_id', [order.id])
@@ -146,12 +157,9 @@ api.get('/owner/products', async (_req, res) => res.json((await pool.query(produ
 api.post('/owner/products', photos, async (req, res) => res.status(201).json(await saveProduct(pool, req)))
 api.patch('/owner/products/:id', photos, async (req, res) => res.json(await saveProduct(pool, req, id.parse(req.params.id))))
 api.patch('/owner/inventory/:id', async (req, res) => {
-  const input = inventoryInput.parse(req.body)
-  const { rows: [product] } = await pool.query(
-    'UPDATE products SET stock=stock+$1 WHERE id=$2 AND stock+$1 BETWEEN 0 AND 1000 AND ($1<=0 OR stock+$1<=1 OR $3) RETURNING *',
-    [input.delta, id.parse(req.params.id), input.identical])
-  if (!product) throw new HttpError(409, 'Check the stock adjustment.', { fields: { delta: 'Stock must stay between 0 and 1000. Confirm that pieces are identical when adding more than one.' } })
-  res.json(product)
+  const productId = id.parse(req.params.id)
+  await adjustInventory(pool, productId, inventoryInput.parse(req.body))
+  res.json((await pool.query(productSelect + ' WHERE p.id=$1', [productId])).rows[0])
 })
 api.post('/owner/categories', async (req, res) => {
   const name = categoryInput.parse(req.body).name
@@ -165,7 +173,7 @@ api.patch('/owner/categories/:id', async (req, res) => {
 api.get('/owner/customers', async (_req, res) => res.json((await pool.query(
   "SELECT u.id,u.name,u.email,count(o.id)::int AS orders FROM users u LEFT JOIN orders o ON o.user_id=u.id WHERE u.role='customer' GROUP BY u.id ORDER BY u.name")).rows))
 api.get('/owner/orders', async (_req, res) => res.json((await pool.query(
-  'SELECT o.id,o.contact,o.phone,o.notes,o.status,o.total,o.created_at,json_agg(i.snapshot ORDER BY i.product_id) AS items FROM orders o JOIN order_items i ON o.id=i.order_id GROUP BY o.id ORDER BY o.created_at DESC')).rows))
+  'SELECT o.id,o.contact,o.phone,o.notes,o.status,o.total,o.created_at,o.legacy_stock_deducted,o.reservation_expires_at,p.acknowledged_at AS simulated_payment_acknowledged_at,p.confirmed_at AS simulated_payment_confirmed_at,json_agg(i.snapshot ORDER BY i.product_id) AS items FROM orders o JOIN order_items i ON o.id=i.order_id LEFT JOIN payments p ON p.order_id=o.id GROUP BY o.id,p.acknowledged_at,p.confirmed_at ORDER BY o.created_at DESC')).rows))
 api.post('/owner/pickup/lookup', limitPickup, async (req, res) => {
   const { rows: [order] } = await pool.query(
     "SELECT o.id,o.contact,o.total FROM pickup_codes p JOIN orders o ON p.order_id=o.id WHERE p.code=$1 AND p.invalidated_at IS NULL AND o.status='ready_for_pickup'", [pickupCodeInput.parse(req.body).code])
@@ -177,19 +185,30 @@ function limitHandover(req, res, next) {
   next()
 }
 api.post('/owner/orders/:id/transition', limitHandover, async (req, res) => {
-  const action = z.enum(['approve', 'ready', 'complete', 'cancel']).parse(req.body.action)
+  const action = z.enum(['approve', 'prepare', 'ready', 'complete', 'cancel', 'reject']).parse(req.body.action)
   const code = action === 'complete' ? pickupCodeInput.parse(req.body).code : undefined
   if (action === 'complete' && req.body.confirmed !== true) throw new HttpError(400, 'Confirm the handover.')
   res.json(await changeOrder(pool, uuid.parse(req.params.id), req.user, action, code))
 })
 api.get('/owner/reports', async (req, res) => {
-  const filter = reportInput.parse(req.query)
-  const [orders, inventory, lowStock] = await Promise.all([
-    pool.query("SELECT status,count(*)::int AS count,sum(total)::text AS value FROM orders WHERE ($1::date IS NULL OR created_at >= $1) AND ($2::date IS NULL OR created_at < $2::date + 1) AND ($3::text IS NULL OR status=$3) GROUP BY status ORDER BY status", [filter.from, filter.through, filter.status]),
-    pool.query("SELECT count(*)::int AS listings,count(*) FILTER(WHERE stock>0)::int AS available,count(*) FILTER(WHERE stock=0)::int AS sold_out,count(*) FILTER(WHERE stock=1)::int AS low_stock FROM products WHERE status='published'"),
-    pool.query("SELECT id,sku,name,stock FROM products WHERE status='published' AND stock<=1 ORDER BY stock,name")
-  ])
-  res.json({ orders: orders.rows, inventory: inventory.rows[0], lowStock: lowStock.rows })
+  res.json(await generateReport(pool, reportInput.parse(req.query)))
+})
+api.post('/owner/reports', async (req, res) => {
+  res.status(201).json(await generateReport(pool, reportInput.parse(req.body), req.user.id))
+})
+api.get('/owner/reports/saved', async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT id,generated_at,filters FROM reports WHERE owner_id=$1 ORDER BY id DESC LIMIT 30', [req.user.id]
+  )
+  res.json(rows)
+})
+api.get('/owner/reports/saved/:id', async (req, res) => {
+  const reportId = z.string().regex(/^[1-9][0-9]{0,17}$/).parse(req.params.id)
+  const { rows: [report] } = await pool.query(
+    'SELECT id,generated_at,summary_data FROM reports WHERE id=$1 AND owner_id=$2', [reportId, req.user.id]
+  )
+  if (!report) throw new HttpError(404, 'Saved report not found.')
+  res.json({ ...report.summary_data, id: report.id, generated_at: report.generated_at })
 })
 
 api.use((_req, _res, next) => next(new HttpError(404, 'Endpoint not found.')))
@@ -230,4 +249,13 @@ app.use((error, _req, res, _next) => {
 })
 
 const server = app.listen(port, host, () => console.log('NOOK API listening at ' + localUrl))
-for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => server.close(() => pool.end()))
+async function sweepReservations() {
+  try { await expireReservations(pool) }
+  catch (error) { console.error('Reservation expiry failed:', error.code || error.name) }
+}
+void sweepReservations()
+const expiryTimer = setInterval(() => void sweepReservations(), 15_000)
+for (const signal of ['SIGTERM','SIGINT']) process.once(signal, () => {
+  clearInterval(expiryTimer)
+  server.close(() => pool.end())
+})

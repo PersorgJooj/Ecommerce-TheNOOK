@@ -29,6 +29,11 @@ try {
       await db.query('GRANT UPDATE(status) ON orders TO ' + grantee)
       await db.query('GRANT UPDATE(invalidated_at) ON pickup_codes TO ' + grantee)
       await db.query('GRANT SELECT,INSERT,DELETE ON sessions TO "' + role + '"')
+      await db.query('GRANT SELECT ON inventory TO ' + grantee)
+      await db.query('GRANT SELECT,INSERT ON inventory_reservations,payments,sales_transactions,reports TO ' + grantee)
+      await db.query('GRANT UPDATE(closed_at,disposition) ON inventory_reservations TO ' + grantee)
+      await db.query('GRANT UPDATE(acknowledged_at,confirmed_at,confirmed_by) ON payments TO ' + grantee)
+      await db.query('GRANT UPDATE(reversed_at) ON sales_transactions TO ' + grantee)
       await db.query('GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "' + role + '"')
     }
   })

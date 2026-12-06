@@ -1,6 +1,6 @@
 # NOOK Thrift
 
-NOOK is a pickup-only thrift shop demo. Customers browse individual secondhand listings. The owner manages stock, approves simulated fulfillment, and verifies pickup codes. All demo orders remain unpaid.
+NOOK is a pickup-only thrift shop demo. Customers browse individual secondhand listings. The owner manages stock, confirms simulated QR payments, prepares orders, and verifies pickup codes. All demo orders remain unpaid.
 
 ## First-time Windows setup
 
@@ -47,4 +47,4 @@ Everyday startup uses the existing build, dependencies, and data. See the local 
 
 In two terminals, run `npm run api` and `npm run dev`. Set `APP_ORIGIN=http://localhost:5173` and open `http://localhost:5173`. For the built demo, restore `APP_ORIGIN=http://localhost:3100`, run `npm run build`, and start with `npm start`.
 
-Project references include the [local-demo contract](LOCAL_DEMO_CONTRACT.md), [design direction](DESIGN.md), [approved BPMD](docs/references/nook/images/BPMD-approved.png), and [verification notes](PROGRESS.md).
+Project references include the [local-demo contract](LOCAL_DEMO_CONTRACT.md), [design direction](DESIGN.md), [approved BPMD](docs/references/nook/images/BPMD-approved.png), [SRS traceability](docs/SRS_COMPLIANCE.md), and [verification notes](PROGRESS.md).
