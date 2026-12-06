@@ -37,7 +37,13 @@ function Table({ headers, children }: { headers: string[]; children: ReactNode }
 function OwnerHeading({ title, children }: { title: string; children?: ReactNode }) {
   return <header className="section-heading owner-heading"><h1>{title}</h1>{children}</header>
 }
-type Report = { orders: { status: string; count: number; value: string }[]; inventory: { listings: number; available: number; sold_out: number; low_stock: number }; lowStock: Pick<Product, 'id' | 'sku' | 'name' | 'stock'>[] }
+type Report = {
+  id?: string; generated_at?: string
+  orders: { status: string; count: number; value: string }[]
+  sales: { count: number; value: string; reversed_count: number; reversed_value: string }
+  inventory: { listings: number; available: number; sold_out: number; low_stock: number; physical_units: number; reserved_units: number; available_units: number }
+  lowStock: Pick<Product, 'id' | 'sku' | 'name' | 'stock' | 'physical_stock' | 'reserved_stock'>[]
+}
 type Customer = { id: string; name: string; email: string; orders: number }
 
 export function Overview() {
@@ -194,9 +200,9 @@ export function Inventory() {
   return <><OwnerHeading title="Inventory"/>
     <p className="muted">Use a negative adjustment to remove pieces from an individual listing.</p>
     <Message error={error}>{notice || (data ? undefined : 'Loading inventory…')}</Message>
-    {!!data?.length && <Table headers={['Garment','SKU','Status','Available','Adjust stock']}>{data.map(product => <tr key={product.id}>
+    {!!data?.length && <Table headers={['Garment','SKU','Status','Physical','Reserved','Available','Adjust stock']}>{data.map(product => <tr key={product.id}>
       <td><div className="table-product"><img src={product.front} alt="" loading="lazy"/><strong>{product.name}</strong></div></td>
-      <td>{product.sku}</td><td className="status">{product.status}</td><td>{product.stock}</td>
+      <td>{product.sku}</td><td className="status">{product.status}</td><td>{product.physical_stock}</td><td>{product.reserved_stock}</td><td>{product.stock}</td>
       <td><InventoryAdjustment product={product} saved={() => { setNotice(product.name + ' stock updated.'); refresh() }}/></td>
     </tr>)}</Table>}
   </>
@@ -267,11 +273,19 @@ export function Orders() {
       <p className="muted">{date(order.created_at)} · {order.phone} · {money(order.total)} · Unpaid demo order</p>
       <ul>{order.items.map(item => <li key={item.id}>{item.sku} · {item.name} × {item.quantity}</li>)}</ul>
       {order.notes && <p>Pickup notes: {order.notes}</p>}
+      {order.status === 'pending' && <p>{order.legacy_stock_deducted ? 'Legacy demo order' : order.simulated_payment_acknowledged_at ? 'Customer acknowledged the simulated QR step.' : 'Awaiting customer acknowledgement of the simulated QR step.'}</p>}
+      {order.simulated_payment_confirmed_at && <p>Simulated payment confirmed.</p>}
       <div className="actions">
-        {order.status === 'pending' && <Button disabled={busy} onClick={() => void transition(order.id,'approve')}>Approve demo fulfillment</Button>}
+        {order.status === 'pending' && <>
+          <Button disabled={busy || !(order.legacy_stock_deducted || order.simulated_payment_acknowledged_at)} onClick={() => void transition(order.id,'approve')}>Confirm simulated payment</Button>
+          <Button variant="secondary" disabled={busy} onClick={() => {
+            if (window.confirm('Reject this order and release its items?')) void transition(order.id,'reject')
+          }}>Reject order</Button>
+        </>}
+        {order.status === 'confirmed' && <Button disabled={busy} onClick={() => void transition(order.id,'prepare')}>Start preparation</Button>}
         {order.status === 'preparing' && <Button disabled={busy} onClick={() => void transition(order.id,'ready')}>Mark ready for pickup</Button>}
-        {!['completed','cancelled'].includes(order.status) && <Button variant="secondary" disabled={busy} onClick={() => {
-          if (window.confirm('Cancel this order and restore reserved stock?')) void transition(order.id,'cancel')
+        {['pending','confirmed','preparing','ready_for_pickup'].includes(order.status) && <Button variant="secondary" disabled={busy} onClick={() => {
+          if (window.confirm('Cancel this order and return its items to available stock?')) void transition(order.id,'cancel')
         }}>Cancel order</Button>}
       </div>
     </article>)}
@@ -280,30 +294,55 @@ export function Orders() {
 
 export function Reports() {
   const fields = useFields(reportInput, form => Object.fromEntries([...new FormData(form)].filter(([, value]) => value)))
-  const [query,setQuery] = useState('')
-  const { data,error } = useQuery<Report>('/owner/reports' + query)
+  const current = useQuery<Report>('/owner/reports')
+  const saved = useQuery<{ id: string; generated_at: string }[]>('/owner/reports/saved')
+  const [report, setReport] = useState<Report>()
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const data = report || current.data
+  async function loadReport(id: string) {
+    setBusy(true); setActionError('')
+    try { setReport(id ? await request<Report>('/owner/reports/saved/' + id) : undefined) }
+    catch (error) { setActionError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
   return <><OwnerHeading title="Reports"/>
-    <form className="panel form" ref={fields.formRef} noValidate onSubmit={event => {
+    <form className="panel form" ref={fields.formRef} noValidate onSubmit={async event => {
       event.preventDefault()
       const result = fields.validate(event.currentTarget)
       if (!result.success) return
-      const params = new URLSearchParams(Object.entries(result.data))
-      setQuery('?' + params.toString())
+      setBusy(true); setActionError('')
+      try {
+        setReport(await request<Report>('/owner/reports', 'POST', result.data))
+        saved.refresh()
+      } catch (error) { setActionError(errorMessage(error)) }
+      finally { setBusy(false) }
     }}>
       <div className="fields">
         <label>From<input type="date" {...fields.field('from')}/>{fields.feedback('from')}</label><label>Through<input type="date" {...fields.field('through')}/>{fields.feedback('through')}</label>
         <label>Order status<select {...fields.field('status')}><option value="">All</option>{statuses.map(status => <option value={status} key={status}>{statusName(status)}</option>)}</select></label>
-      </div><Button>Generate report</Button>
+      </div><Button disabled={busy}>Generate report</Button>
     </form>
-    <Message error={error}>{data ? undefined : 'Loading reports…'}</Message>
+    <label className="order-filter">Saved report<select value={report?.id || ''} disabled={busy} onChange={event => void loadReport(event.target.value)}>
+      <option value="">Current summary</option>
+      {saved.data?.map(item => <option key={item.id} value={item.id}>#{item.id} · {new Date(item.generated_at).toLocaleString('en-PH')}</option>)}
+    </select></label>
+    <Message error={actionError || current.error || saved.error}>{data ? undefined : 'Loading reports…'}</Message>
     {data && <>
       <section className="merch-section"><h2>Demo orders</h2><p className="muted">Order values are simulated. Payment remains unpaid.</p>
         {data.orders.length ? <Table headers={['Status','Orders','Demo order value']}>{data.orders.map(row => <tr key={row.status}><td className="status">{statusName(row.status)}</td><td>{row.count}</td><td>{money(Number(row.value))}</td></tr>)}</Table> : <Message>No orders match this report.</Message>}
       </section>
+      <section className="merch-section"><h2>Owner-confirmed demo sales</h2>
+        <p className="muted">Simulated transactions only. Actual revenue is zero.</p>
+        <Table headers={['Active sales','Demo value','Reversed sales','Reversed demo value']}><tr>
+          <td>{data.sales.count}</td><td>{money(Number(data.sales.value))}</td>
+          <td>{data.sales.reversed_count}</td><td>{money(Number(data.sales.reversed_value))}</td>
+        </tr></Table>
+      </section>
       <section className="merch-section"><h2>Published inventory</h2>
-        <Table headers={['Listings','Available','Sold out','One remaining']}><tr><td>{data.inventory.listings}</td><td>{data.inventory.available}</td><td>{data.inventory.sold_out}</td><td>{data.inventory.low_stock}</td></tr></Table>
-        {data.lowStock.length > 0 && <Table headers={['Low-stock garment','SKU','Available']}>{data.lowStock.map(item => <tr key={item.id}>
-          <td><Link to={'/owner/products/' + item.id}>{item.name}</Link></td><td>{item.sku}</td><td>{item.stock}</td>
+        <Table headers={['Listings','Available listings','Sold out','Physical units','Reserved units','Available units']}><tr><td>{data.inventory.listings}</td><td>{data.inventory.available}</td><td>{data.inventory.sold_out}</td><td>{data.inventory.physical_units}</td><td>{data.inventory.reserved_units}</td><td>{data.inventory.available_units}</td></tr></Table>
+        {data.lowStock.length > 0 && <Table headers={['Low-stock garment','SKU','Physical','Reserved','Available']}>{data.lowStock.map(item => <tr key={item.id}>
+          <td><Link to={'/owner/products/' + item.id}>{item.name}</Link></td><td>{item.sku}</td><td>{item.physical_stock}</td><td>{item.reserved_stock}</td><td>{item.stock}</td>
         </tr>)}</Table>}
       </section>
     </>}

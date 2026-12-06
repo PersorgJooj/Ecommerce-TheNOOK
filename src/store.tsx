@@ -56,12 +56,12 @@ function ProductCard({ product }: { product: Product }) {
     <Link to={'/shop/' + product.id}>
       <div className="card-photo">
         <img src={product.front} alt={product.name + ', front view'} loading="lazy" />
-        {product.stock === 0 && <span className="stock-tag">Sold out</span>}
+        {product.stock === 0 && <span className="stock-tag">{labelStock(product.stock, product.reserved_stock)}</span>}
       </div>
       <div className="card-info">
         <div className="card-title"><h3>{product.name}</h3><strong>{money(product.price)}</strong></div>
         <div className="card-meta">{product.size} · {product.condition}</div>
-        {product.stock > 0 && <div className="card-stock">{labelStock(product.stock)}</div>}
+        {product.stock > 0 && <div className="card-stock">{labelStock(product.stock, product.reserved_stock)}</div>}
       </div>
     </Link>
   </article>
@@ -126,7 +126,8 @@ export function Catalog() {
     (!value('condition') || product.condition === value('condition')) &&
     (!value('min') || product.price >= Number(value('min')) * 100) &&
     (!value('max') || product.price <= Number(value('max')) * 100) &&
-    (!value('stock') || (value('stock') === 'available' ? product.stock > 0 : product.stock === 0))
+    (!value('stock') || (value('stock') === 'available' ? product.stock > 0 :
+      value('stock') === 'reserved' ? product.stock === 0 && product.reserved_stock > 0 : product.physical_stock === 0))
   )
   if (value('sort') === 'low') filtered?.sort((a,b) => a.price - b.price)
   if (value('sort') === 'high') filtered?.sort((a,b) => b.price - a.price)
@@ -139,7 +140,7 @@ export function Catalog() {
         <label>Category<select value={value('category')} onChange={event => update('category', event.target.value)}><option value="">All</option>{categories.data?.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
         {select('Actual size', 'size', options('size'))}{select('Color', 'color', options('color'))}{select('Condition', 'condition', options('condition'))}
         <div className="price-filter"><label>Min ₱<input type="number" min="0" value={value('min')} onChange={event => update('min', event.target.value)}/></label><label>Max ₱<input type="number" min="0" value={value('max')} onChange={event => update('max', event.target.value)}/></label></div>
-        <label>Availability<select value={value('stock')} onChange={event => update('stock', event.target.value)}><option value="">All</option><option value="available">Available</option><option value="sold">Sold out</option></select></label>
+        <label>Availability<select value={value('stock')} onChange={event => update('stock', event.target.value)}><option value="">All</option><option value="available">Available</option><option value="sold">Sold out</option><option value="reserved">Temporarily reserved</option></select></label>
       </aside>
       <section>
         <div className="section-heading catalog-toolbar"><p aria-live="polite">{filtered?.length ?? '…'} {filtered?.length === 1 ? 'garment' : 'garments'}{term ? ' for “' + value('q') + '”' : ''}</p><label>Sort<select value={value('sort')} onChange={event => update('sort', event.target.value)}><option value="">Latest</option><option value="low">Price low to high</option><option value="high">Price high to low</option><option value="name">Name</option></select></label></div>
@@ -193,7 +194,7 @@ export function Detail() {
         <p className="eyebrow">{product.category} / {product.sku}</p>
         <h1>{product.name}</h1>
         <div className="detail-price-row"><p className="detail-price">{money(product.price)}</p>
-          <p className={product.stock ? 'available' : 'muted'}>{labelStock(product.stock)}</p>
+          <p className={product.stock ? 'available' : 'muted'}>{labelStock(product.stock, product.reserved_stock)}</p>
         </div>
         <p>{product.description}</p>
         <dl className="specs">
@@ -264,7 +265,7 @@ export function Cart() {
         {product && <img src={product.front} alt=""/>}
         <div>{product ? <Link to={'/shop/' + line.id}><strong>{product.name}</strong></Link> : <strong>Unavailable listing</strong>}
         <p className="muted">{product ? product.size + ' · ' + money(product.price) : 'This garment is no longer listed.'}</p>
-        {product && product.stock < line.quantity && <p className="error">{labelStock(product.stock)}. Update your bag.</p>}</div>
+        {product && product.stock < line.quantity && <p className="error">{labelStock(product.stock, product.reserved_stock)}. Update your bag.</p>}</div>
         {product && product.stock > 0 && <label>Quantity<select value={line.quantity} onChange={event => setQuantity(line.id, Number(event.target.value))}>
           {line.quantity > product.stock && <option value={line.quantity}>{line.quantity} (unavailable)</option>}
           {Array.from({ length: Math.min(product.stock, 20) }, (_, index) => <option key={index}>{index+1}</option>)}</select></label>}
@@ -302,7 +303,6 @@ export function Checkout() {
   const [draft, setDraft] = useState(() => ({ contact: user?.name || '', phone: '', notes: '' }))
   const fields = useFields(contactInput)
   const [quoteChanged, setQuoteChanged] = useState(false)
-  const [ack, setAck] = useState(false)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -310,7 +310,7 @@ export function Checkout() {
   const navigate = useNavigate()
   useEffect(() => {
     let active = true
-    setQuote(undefined); setContact(undefined); setAck(false); setError(''); setQuoteChanged(false)
+    setQuote(undefined); setContact(undefined); setError(''); setQuoteChanged(false)
     const items = JSON.parse(lineKey) as Line[]
     if (items.length) request<Quote>('/quote', 'POST', items).then(data => {
       if (active) setQuote(data)
@@ -325,13 +325,12 @@ export function Checkout() {
     if (!quote || !contact) return
     setBusy(true); setError('')
     try {
-      const order = await request<{ id: string }>('/orders', 'POST', { lines, quote: quote.quote, key, ...contact, acknowledged: ack })
+      const order = await request<{ id: string }>('/orders', 'POST', { lines, quote: quote.quote, key, ...contact })
       if (!buy) cart.clear()
       navigate('/account/orders/' + order.id, { replace: true })
     } catch (error) {
       if (fields.fromApi(error, ['contact', 'phone', 'notes'])) {
         setContact(undefined)
-        setAck(false)
       } else {
         setError(errorMessage(error))
         setQuoteChanged(error instanceof ApiError && ['QUOTE_CHANGED', 'STOCK_CHANGED'].includes(error.code || ''))
@@ -346,12 +345,12 @@ export function Checkout() {
     {error && <div className="actions">{quoteChanged && <Button variant="secondary" onClick={() => { setRefresh(value => value + 1); setKey(crypto.randomUUID()) }}>Refresh quote</Button>}<Link to="/shop">Continue browsing</Link></div>}
     {quote && <div className="checkout">
       <section className="panel checkout-contact">
-        <h2>{contact ? 'Simulated QR payment' : 'Pickup contact'}</h2>
+        <h2>{contact ? 'Review pickup details' : 'Pickup contact'}</h2>
         {contact ? <>
-          <div className="qr-demo" aria-label="Non-scannable demo payment placeholder"><ShoppingBag size={40}/><strong>DEMO QR</strong><span>No payment collected</span></div>
-          <p>The owner approves demo fulfillment after you submit the order. Payment remains unpaid.</p>
-          <label className="check"><input type="checkbox" checked={ack} onChange={event => setAck(event.target.checked)}/> I understand this is a simulation.</label>
-          <div className="actions"><Button disabled={!ack || busy || quoteChanged} onClick={() => void placeOrder()}>{busy ? 'Submitting…' : 'Confirm demo order'}</Button><Button variant="secondary" disabled={busy} onClick={() => { setContact(undefined); setAck(false); fields.clear() }}>Edit contact</Button></div>
+          <p>{contact.contact} · {contact.phone}</p>
+          {contact.notes && <p>{contact.notes}</p>}
+          <p>Reserve your items to continue to the shop’s simulated QR payment. No money is collected.</p>
+          <div className="actions"><Button disabled={busy || quoteChanged} onClick={() => void placeOrder()}>{busy ? 'Reserving…' : 'Reserve items'}</Button><Button variant="secondary" disabled={busy} onClick={() => { setContact(undefined); fields.clear() }}>Edit contact</Button></div>
         </> : <form className="form" ref={fields.formRef} noValidate onSubmit={event => {
           event.preventDefault()
           const result = fields.validate(event.currentTarget)
@@ -367,7 +366,7 @@ export function Checkout() {
           <label>Phone<input {...fields.field('phone', 'phone-example')} defaultValue={draft.phone} type="tel" inputMode="tel" autoComplete="tel" maxLength={24} required/>
             {fields.feedback('phone')}<span className="field-hint" id="phone-example">For example, 09171234567 or +639171234567.</span></label>
           <label>Pickup notes (optional)<textarea {...fields.field('notes')} defaultValue={draft.notes} maxLength={500}/>{fields.feedback('notes')}</label>
-          <Button>Continue to demo payment<ArrowRight size={17}/></Button>
+          <Button>Review pickup details<ArrowRight size={17}/></Button>
         </form>}
       </section>
       <section className="panel checkout-summary"><h2>Order summary</h2><Items items={quote.rows}/><p className="total"><span>Total</span><strong>{money(quote.total)}</strong></p><p className="muted">Free pickup at the NOOK demo counter. Location and hours are placeholders.</p></section>
@@ -415,15 +414,41 @@ export function Receipt() {
   const { id } = useParams()
   const { data: order, error, refresh } = useQuery<Order>('/orders/' + id)
   const [info, setInfo] = useState('')
+  const [paymentError, setPaymentError] = useState('')
+  const [busy, setBusy] = useState(false)
   if (!order) return <div className="wrap page"><Message error={error}>Loading order…</Message></div>
+  const pending = order.status === 'pending'
+  const receipt = ['confirmed','preparing','ready_for_pickup','completed'].includes(order.status)
+  const heading = receipt ? 'Demo order receipt' : pending ? 'Pending demo order' : 'Demo order summary'
+  async function acknowledge() {
+    setBusy(true); setPaymentError('')
+    try {
+      await request('/orders/' + id + '/payment-acknowledgement', 'POST')
+      refresh()
+    } catch (error) { setPaymentError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
   return <div className="wrap page receipt">
-    <div className="actions no-print receipt-actions"><Link to="/account"><ArrowLeft size={17}/> Order history</Link><Button variant="secondary" onClick={refresh}>Refresh status</Button><Button variant="secondary" onClick={() => window.print()}>Print receipt</Button></div>
+    <div className="actions no-print receipt-actions"><Link to="/account"><ArrowLeft size={17}/> Order history</Link><Button variant="secondary" onClick={refresh}>Refresh status</Button>{receipt && <Button variant="secondary" onClick={() => window.print()}>Print receipt</Button>}</div>
     <article className="panel receipt-paper">
-      <div className="receipt-heading"><h1>Demo order receipt</h1><strong className="status">{statusName(order.status)}</strong></div>
+      <div className="receipt-heading"><h1>{heading}</h1><strong className="status">{statusName(order.status)}</strong></div>
       <p className="receipt-ref">Order {order.id}</p><p className="muted">{date(order.created_at)}</p>
       <p className="receipt-payment">Payment: unpaid · Demo only</p>
-      {order.status === 'pending' && <p>Order placed. The owner will review the simulated payment step.</p>}
-      {order.status === 'preparing' && <p>Demo fulfillment approved. Your order is being prepared.</p>}
+      {pending && <section>
+        {order.reservation_expires_at && <p>Items reserved until {new Date(order.reservation_expires_at).toLocaleString('en-PH')}.</p>}
+        {order.legacy_stock_deducted || order.simulated_payment_acknowledged_at
+          ? <p>Awaiting owner confirmation of simulated payment.</p>
+          : <>
+            <h2>Simulated QR payment</h2>
+            <div className="qr-demo" aria-label="Non-scannable shop payment placeholder"><ShoppingBag size={40}/><strong>DEMO QR</strong><span>No payment collected</span></div>
+            <Button disabled={busy} onClick={() => void acknowledge()}>Acknowledge simulated payment</Button>
+            <Message error={paymentError}/>
+          </>}
+      </section>}
+      {order.simulated_payment_confirmed_at && <p>Owner confirmed the simulated payment.</p>}
+      {order.status === 'preparing' && <p>Your order is being prepared.</p>}
+      {order.status === 'ready_for_pickup' && <p>Your order is ready for collection.</p>}
+      {order.status === 'expired' && <p>The reservation expired. You can check the shop for current availability.</p>}
       <Items items={order.items}/><p className="total"><span>Total</span><strong>{money(order.total)}</strong></p>
       <p>Pickup contact: {order.contact}</p><p>{order.pickup_location}</p>
       {order.code && <section className="pickup-code no-print"><h2>Pickup code</h2><code>{order.code}</code>

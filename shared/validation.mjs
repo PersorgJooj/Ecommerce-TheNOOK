@@ -25,7 +25,7 @@ export const contactInput = z.object({
 })
 
 export const conditions = ['Like new','Very good','Good','Fair']
-export const orderStatuses = ['pending','preparing','ready_for_pickup','completed','cancelled']
+export const orderStatuses = ['pending','confirmed','preparing','ready_for_pickup','completed','cancelled','rejected','expired']
 export const pickupCodeInput = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-F0-9]{24}$/, 'Enter the 24-character pickup code shown on the customer receipt.')
 })
