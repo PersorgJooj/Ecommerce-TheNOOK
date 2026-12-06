@@ -67,3 +67,13 @@ ESLint, TypeScript, production build, 15 unit tests, PostgreSQL API integration,
 Rendered Hallmark before and after across the storefront. The baseline had 41 failures and 99 reflex findings. The final run had zero failures, two documented exceptions, five warnings and 30 notes. The exceptions cover the gallery's image-button dimensions and the checkout sign-in form. The kept check matched 17 links, one field, 26 handlers and two headings from the baseline. ESLint excludes the vendored Hallmark directory and Hallmark's own renderer ran separately.
 
 The final browser sweep observed zero homepage layout shift at all four widths and a maximum observed score of 0.046 across the checked routes. Reserved loading space and a viewport-height storefront shell keep the footer stable through catalog loads and checkout sign-in redirects.
+
+## Expand the authentic demo catalog to 30 garments
+
+Added 28 new Smithsonian Open Access garment pairs to the two existing listings. The catalog contains 11 outerwear pieces, 10 bottoms, five vintage shirts, three graphic tees and one sports jersey. Each new listing has two distinct local WebP photographs, one initial unit and a stable SKU. The garment descriptions use visible details and collection records. Prices, condition grades and stock are academic demo values.
+
+Ran `npm run db:catalog` twice on the existing loopback demo. It returned 30 active listings and 30 available units without a reset. A separate rollback-only test applied two refreshes over a sold-out owner-edited row with an upload path, an archived product and existing orders, live reservations, payments and sales. The database snapshots matched across both refreshes.
+
+ESLint, TypeScript, production build, all 15 unit tests, PostgreSQL integration and restart, and all six Chromium workflow tests passed. The workflow database was separate from the 30-listing demo. Browser checks decoded all 60 catalog views, switched all 30 galleries, verified available purchase controls, category filters, reset and search, and measured no horizontal overflow at 360, 390, 768 and 1440 px. The populated desktop and mobile views are linked in the [storefront review](docs/storefront-review/README.md#expanded-30-listing-catalog).
+
+Rendered Hallmark across home, shop, detail, bag and checkout. It produced 25 screenshots and reported zero failures, two image-density findings, six warnings and two existing exceptions. The image density reflects the expanded merchandise and the requested photo-led design. The frontend source and styles were preserved. [Image credits and sourcing limits](docs/ASSET_CREDITS.md#catalog-expansion-to-30-demo-garments)

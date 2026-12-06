@@ -25,7 +25,7 @@ npm run build
 npm start
 ```
 
-The catalog starts with two academic demo listings using Smithsonian photographs. Sign in as the owner to publish shop garments with their own front and back photos. If PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm`.
+The catalog starts with 30 academic demo listings using Smithsonian photographs. Sign in as the owner to publish shop garments with their own front and back photos. If PowerShell blocks `npm.ps1`, use `npm.cmd` in place of `npm`.
 
 ## Everyday startup
 

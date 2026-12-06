@@ -1,3 +1,5 @@
+import { expansionGarments } from './demo-garments.mjs'
+
 const photoListings = [
   {
     sku: 'DEMO-PHOTO-TRACK-JACKET',
@@ -24,11 +26,18 @@ const photoListings = [
 export async function seedCatalog(db) {
   await db.query(`
     INSERT INTO categories(name)
-    VALUES ('Graphic Tees'), ('Vintage Shirts'), ('Essentials'), ('Outerwear'), ('Bottoms'), ('Accessories')
+    VALUES ('Graphic Tees'), ('Vintage Shirts'), ('Essentials'), ('Outerwear'), ('Bottoms'), ('Accessories'), ('Sports Jerseys')
     ON CONFLICT (name) DO NOTHING
   `)
 
-  for (const { sku, name, category, color, condition, price, file, flaws } of photoListings) {
+  const additions = expansionGarments.map(garment => ({
+    sku: 'DEMO-' + garment.file.toUpperCase(),
+    ...garment
+  }))
+  for (const {
+    sku, name, category, color, condition, price, file, size = 'Unknown',
+    description, flaws = 'Uninspected. Flaws are unknown.'
+  } of [...photoListings, ...additions]) {
     const image = '/demo/garments/' + file
     await db.query(`
       INSERT INTO products(
@@ -36,13 +45,13 @@ export async function seedCatalog(db) {
         description, flaws, price, stock, front, back, status
       )
       VALUES (
-        $1, $2, (SELECT id FROM categories WHERE name = $3), '', 'Unknown', $4, $5, '',
-        $6, $7, $8, 1, $9, $10, 'published'
+        $1, $2, (SELECT id FROM categories WHERE name = $3), '', $4, $5, $6, '',
+        $7, $8, $9, 1, $10, $11, 'published'
       )
       ON CONFLICT (sku) DO NOTHING
     `, [
-      sku, name, category, color, condition,
-      'Academic demo listing with Smithsonian collection photography. Price, condition grade and stock are simulated.',
+      sku, name, category, size, color, condition,
+      [description, 'Academic demo listing with Smithsonian collection photography. Price, condition grade and stock are simulated.'].filter(Boolean).join(' '),
       flaws, price, image + '-front.webp', image + '-back.webp'
     ])
   }
