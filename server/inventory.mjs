@@ -19,7 +19,6 @@ export async function adjustInventory(pool, id, { delta, identical }) {
       } })
     }
     await db.query('UPDATE products SET stock=$1 WHERE id=$2', [quantity, id])
-    return { ...inventory, quantity_on_hand: quantity, available_quantity: quantity - inventory.reserved_quantity }
   })
 }
 

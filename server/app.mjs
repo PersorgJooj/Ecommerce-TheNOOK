@@ -10,7 +10,7 @@ import { databaseFailure, makePool } from './db.mjs'
 import { allowsOrigin, webConfig } from './local-config.mjs'
 import { checkout, digest, HttpError, id, lineItems, uuid } from './domain.mjs'
 import { categoryInput, fieldErrors, inventoryInput, newAccountInput, pickupCodeInput, profileInput, reportInput, signInInput } from '../shared/validation.mjs'
-import { changeOrder, createOrder, priceCart } from './orders.mjs'
+import { acknowledgeSimulatedPayment, changeOrder, createOrder, priceCart } from './orders.mjs'
 import { photos, saveProduct, uploadDir } from './products.mjs'
 import { adjustInventory, availableStock, expireReservations } from './inventory.mjs'
 import { generateReport } from './reports.mjs'
@@ -139,9 +139,13 @@ api.post('/orders', role('customer'), async (req, res) => res.json(await createO
 api.get('/orders', role('customer'), async (req, res) => {
   res.json((await pool.query('SELECT id,total,status,created_at FROM orders WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id])).rows)
 })
+api.post('/orders/:id/payment-acknowledgement', role('customer'), async (req, res) => {
+  await acknowledgeSimulatedPayment(pool, uuid.parse(req.params.id), req.user.id)
+  res.json({ acknowledged: true })
+})
 api.get('/orders/:id', role('customer'), async (req, res) => {
   const { rows: [order] } = await pool.query(
-    "SELECT o.id,o.status,o.total,o.created_at,o.pickup_location,o.payment_status,o.contact,o.phone,o.legacy_stock_deducted,o.reservation_expires_at,p.confirmed_at AS simulated_payment_confirmed_at, CASE WHEN o.status='ready_for_pickup' THEN pc.code END AS code FROM orders o LEFT JOIN payments p ON p.order_id=o.id LEFT JOIN pickup_codes pc ON pc.order_id=o.id AND pc.invalidated_at IS NULL WHERE o.id=$1 AND o.user_id=$2",
+    "SELECT o.id,o.status,o.total,o.created_at,o.pickup_location,o.payment_status,o.contact,o.phone,o.legacy_stock_deducted,o.reservation_expires_at,p.acknowledged_at AS simulated_payment_acknowledged_at,p.confirmed_at AS simulated_payment_confirmed_at, CASE WHEN o.status='ready_for_pickup' THEN pc.code END AS code FROM orders o LEFT JOIN payments p ON p.order_id=o.id LEFT JOIN pickup_codes pc ON pc.order_id=o.id AND pc.invalidated_at IS NULL WHERE o.id=$1 AND o.user_id=$2",
     [uuid.parse(req.params.id), req.user.id])
   if (!order) throw new HttpError(404, 'Order not found.')
   const { rows } = await pool.query('SELECT snapshot FROM order_items WHERE order_id=$1 ORDER BY product_id', [order.id])
@@ -169,7 +173,7 @@ api.patch('/owner/categories/:id', async (req, res) => {
 api.get('/owner/customers', async (_req, res) => res.json((await pool.query(
   "SELECT u.id,u.name,u.email,count(o.id)::int AS orders FROM users u LEFT JOIN orders o ON o.user_id=u.id WHERE u.role='customer' GROUP BY u.id ORDER BY u.name")).rows))
 api.get('/owner/orders', async (_req, res) => res.json((await pool.query(
-  'SELECT o.id,o.contact,o.phone,o.notes,o.status,o.total,o.created_at,o.legacy_stock_deducted,o.reservation_expires_at,p.confirmed_at AS simulated_payment_confirmed_at,json_agg(i.snapshot ORDER BY i.product_id) AS items FROM orders o JOIN order_items i ON o.id=i.order_id LEFT JOIN payments p ON p.order_id=o.id GROUP BY o.id,p.confirmed_at ORDER BY o.created_at DESC')).rows))
+  'SELECT o.id,o.contact,o.phone,o.notes,o.status,o.total,o.created_at,o.legacy_stock_deducted,o.reservation_expires_at,p.acknowledged_at AS simulated_payment_acknowledged_at,p.confirmed_at AS simulated_payment_confirmed_at,json_agg(i.snapshot ORDER BY i.product_id) AS items FROM orders o JOIN order_items i ON o.id=i.order_id LEFT JOIN payments p ON p.order_id=o.id GROUP BY o.id,p.acknowledged_at,p.confirmed_at ORDER BY o.created_at DESC')).rows))
 api.post('/owner/pickup/lookup', limitPickup, async (req, res) => {
   const { rows: [order] } = await pool.query(
     "SELECT o.id,o.contact,o.total FROM pickup_codes p JOIN orders o ON p.order_id=o.id WHERE p.code=$1 AND p.invalidated_at IS NULL AND o.status='ready_for_pickup'", [pickupCodeInput.parse(req.body).code])

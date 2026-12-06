@@ -1,5 +1,5 @@
 import { makePool } from '../server/db.mjs'
-import { changeOrder, createOrder, priceCart } from '../server/orders.mjs'
+import { acknowledgeSimulatedPayment, changeOrder, createOrder, priceCart } from '../server/orders.mjs'
 
 export async function seedExamples(pool, customerEmail, ownerEmail) {
   if (!customerEmail || !ownerEmail) return
@@ -20,6 +20,7 @@ export async function seedExamples(pool, customerEmail, ownerEmail) {
     const order = await createOrder(pool, customer, {
       lines, quote, key, acknowledged: true, contact: customer.name, phone: '09000000000', notes: 'Seeded demo order'
     })
+    if (actions.length) await acknowledgeSimulatedPayment(pool, order.id, customer.id)
     for (const action of actions) await changeOrder(pool, order.id, owner, action)
   }
 }

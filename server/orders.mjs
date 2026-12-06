@@ -34,9 +34,22 @@ export async function createOrder(pool, user, request) {
       await db.query('INSERT INTO order_items VALUES($1,$2,$3,$4)', [orderId, row.id, row, row.quantity])
       await db.query('INSERT INTO inventory_reservations(order_id,product_id,quantity) VALUES($1,$2,$3)', [orderId, row.id, row.quantity])
     }
-    await db.query('INSERT INTO payments(order_id,amount,acknowledged_at) VALUES($1,$2,now())', [orderId, quote.total])
+    await db.query('INSERT INTO payments(order_id,amount) VALUES($1,$2)', [orderId, quote.total])
     await record(db, orderId, user.id, 'pending')
     return { id: orderId }
+  })
+}
+
+export async function acknowledgeSimulatedPayment(pool, orderId, customerId) {
+  await expireReservations(pool)
+  return transaction(pool, async db => {
+    const { rows: [order] } = await db.query(
+      'SELECT status,reservation_expires_at > clock_timestamp() AS active FROM orders WHERE id=$1 AND user_id=$2 FOR UPDATE',
+      [orderId, customerId]
+    )
+    if (!order) throw new HttpError(404, 'Order not found.')
+    if (order.status !== 'pending' || !order.active) throw new HttpError(409, 'This order no longer accepts simulated payment acknowledgement.')
+    await db.query('UPDATE payments SET acknowledged_at=COALESCE(acknowledged_at,now()) WHERE order_id=$1', [orderId])
   })
 }
 
@@ -65,7 +78,11 @@ export async function changeOrder(pool, orderId, actor, action, code) {
         'SELECT $1::timestamptz IS NULL OR $1 > clock_timestamp() AS valid', [order.reservation_expires_at]
       )
       if (!valid.valid) throw new HttpError(409, 'The reservation has expired. Refresh the orders list.')
-      if (!order.legacy_stock_deducted) await finalizeReservations(db, orderId)
+      if (!order.legacy_stock_deducted) {
+        const acknowledged = await db.query('SELECT 1 FROM payments WHERE order_id=$1 AND acknowledged_at IS NOT NULL', [orderId])
+        if (!acknowledged.rowCount) throw new HttpError(409, 'The customer has not acknowledged the simulated QR step.')
+        await finalizeReservations(db, orderId)
+      }
       await recordSimulatedPayment(db, orderId, actor.id, order.total)
     }
     if (action === 'ready') {
