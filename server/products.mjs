@@ -67,6 +67,13 @@ export async function saveProduct(pool, req, productId) {
       if (!front || !back) throw new HttpError(400, 'Add separate front and back photos.', { fields: {
         ...(!front && { front: 'Choose a front photo.' }), ...(!back && { back: 'Choose a back photo.' })
       } })
+      if (input.status === 'published') {
+        const generated = /^\/demo\/no-(00[1-9]|01[0-6])-(front|back)\.webp$/
+        const fields = {}
+        if (generated.test(front)) fields.front = 'Upload a real front photo.'
+        if (generated.test(back)) fields.back = 'Upload a real back photo.'
+        if (Object.keys(fields).length) throw new HttpError(400, 'Replace the generated photos before publishing.', { fields })
+      }
       if (updated.front && previous) replaced.push(previous.front)
       if (updated.back && previous) replaced.push(previous.back)
       if (previous && details !== previous.details) replaced.push(...previous.details)

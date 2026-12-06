@@ -83,22 +83,22 @@ export function Home() {
       </div>
     </section>
     <div className="wrap">
-      <section className="category-section" aria-labelledby="categories">
+      {(products.data?.length ?? 0) > 0 && <section className="category-section" aria-labelledby="categories">
         <h2 id="categories">Shop by category</h2>
         <Message error={categories.error}>{categories.data ? undefined : 'Loading categories…'}</Message>
         <div className="category-grid">{categories.data?.filter(category => products.data?.some(product => product.category_id === category.id)).map(category => <Link key={category.id} to={'/shop?category=' + category.id}>
           {category.name}<ArrowRight size={17}/>
         </Link>)}</div>
-      </section>
+      </section>}
       <section className="merch-section drops">
         <div className="section-heading"><h2>Latest drops</h2><Link to="/shop">View all <ArrowRight size={17}/></Link></div>
-        <Message error={products.error}>{products.data ? products.data.length ? undefined : 'The next drop is coming soon.' : 'Loading garments…'}</Message>
+        <Message error={products.error}>{products.data ? products.data.length ? undefined : 'No garments are listed yet.' : 'Loading garments…'}</Message>
         <div className="product-grid">{products.data?.slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>
-      <section className="merch-section">
+      {products.data?.some(product => product.stock > 0 && product.price < 35000) && <section className="merch-section">
         <div className="section-heading"><h2>Thrift finds under ₱350</h2><Link to="/shop?max=349.99">Shop under ₱350 <ArrowRight size={17}/></Link></div>
         <div className="product-grid">{products.data?.filter(product => product.stock > 0 && product.price < 35000).slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
-      </section>
+      </section>}
       <aside className="pickup-note"><PackageCheck/><div><strong>Collect your finds in person</strong><p>Pickup only. Checkout uses a simulated payment and does not collect money.</p></div></aside>
     </div>
   </>

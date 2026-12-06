@@ -1,6 +1,6 @@
 # NOOK demo image assets
 
-The runtime catalog uses 32 locally optimized WebP images for 16 fictional items. ImageGen produced two photorealistic flat-lay contact sheets. Each front and reconstructed back was cut as a separate image, keeping the same garment, neutral concrete texture, soft studio lighting, and garment-only framing. The graphic designs are original synthetic artwork. These illustrative assets depict fictional stock.
+The retired demo catalog used 32 locally optimized WebP images for 16 fictional items. Migration `003.sql` archives the affected listings and keeps their history. ImageGen produced two photorealistic flat-lay contact sheets. Each front and reconstructed back was cut as a separate image, keeping the same garment, neutral concrete texture, soft studio lighting, and garment-only framing. The graphic designs are original synthetic artwork. These illustrative assets depict fictional stock.
 
 | SKU | Item | Front and back filenames in `public/demo/` |
 | --- | --- | --- |
@@ -23,4 +23,4 @@ The runtime catalog uses 32 locally optimized WebP images for 16 fictional items
 
 `public/demo/nook-shop-rack.webp` is the actual shop photo used on the homepage and sign-in screen. The original tee pair remains a reference. See the [asset credits](../../docs/ASSET_CREDITS.md) for the photo provenance. The runtime logo is a tight crop of the supplied NOOK artwork in `assets/brand/nook-logo.webp`.
 
-The established `/demo/no-001-*` through `/demo/no-014-*` URLs now serve the refreshed images. Existing database mappings, quantities, statuses and owner photo replacements continue to work. Run `npm run db:catalog` to add the two new accessory SKUs to an existing install. The seed inserts only missing SKUs and never updates existing listing records.
+Fresh installs seed categories and start with an empty catalog. Add garments with real front and back photos from the owner workspace.

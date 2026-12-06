@@ -1,6 +1,6 @@
 # NOOK garment photography credits
 
-The active demo has one real shop photograph in the editorial areas. The catalog still has 32 generated product views across 16 seeded SKUs. None of the eight supplied shop photos shows a verified front/back pair. See the [existing asset manifest](../assets/demo/ASSET_MANIFEST.md) for their provenance.
+The active demo has one real shop photograph in the editorial areas. Migration `003.sql` archives the 16 legacy seeded SKUs wherever a generated view remains. Fresh installations do not seed generated products. None of the eight supplied shop photos shows a verified front/back pair. See the [existing asset manifest](../assets/demo/ASSET_MANIFEST.md) for their provenance.
 
 ## Sources reviewed
 
