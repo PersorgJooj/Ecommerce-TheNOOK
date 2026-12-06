@@ -30,3 +30,16 @@ These two museum collection pieces are photography references for the local demo
 ## Catalog update boundaries
 
 Use local WebP or JPEG files and keep original orientation and sold-out presentation in CSS. An owner-managed upload or edit must take precedence over a seeded asset update. Any update to an existing seed row must first verify its identity and existing image paths. Where a replacement depicts a different physical garment, use a new SKU and preserve the historical listing and its stock accounting. A retired demo listing must retain its ID and order references. Existing orders, accounts, stock, reservations, payments, sales, and owner uploads are outside the asset update.
+
+## Smithsonian Open Access catalog photographs
+
+The following files depict actual previously owned collection garments. The Smithsonian National Museum of African American History and Culture is the credited image source. Its Open Access records mark each image CC0 and name no individual photographer. These are academic demo listings with simulated prices, condition grades and stock. Local copies preserve the source frame and proportions. The source delivery URL returned a rendition with its longest side capped at 1400 px. Each rendition was auto-oriented, stripped of metadata and encoded as WebP at quality 86. The storefront places the full image inside a 4:5 frame.
+
+| Local file | Original photograph | Credit and reuse | Pair evidence |
+| --- | --- | --- | --- |
+| `public/demo/garments/track-jacket-front.webp` | [Front](https://ids.si.edu/ids/deliveryService?id=NMAAHC-2024_60_7_1_001) | Smithsonian NMAAHC, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [Object 2024.60.7.1](https://nmaahc.si.edu/object/nmaahc_2024.60.7.1). Center zipper and pockets identify the front. Matching striped collar, cuffs and hem identify the jacket in both views. |
+| `public/demo/garments/track-jacket-back.webp` | [Back](https://ids.si.edu/ids/deliveryService?id=NMAAHC-2024_60_7_1_002) | Smithsonian NMAAHC, CC0 1.0 | Object 2024.60.7.1. The back embroidery and uninterrupted center panel match the object description. |
+| `public/demo/garments/red-velveteen-pants-front.webp` | [Front](https://ids.si.edu/ids/deliveryService?id=NMAAHC-2007_3_900b_001) | Smithsonian NMAAHC, CC0 1.0 | [Object 2007.3.900a.b, pants component b](https://nmaahc.si.edu/object/nmaahc_2007.3.900ab). Pocket openings and center tucks identify the front. Elastic waistband, red fabric and tapered hems match across views. |
+| `public/demo/garments/red-velveteen-pants-back.webp` | [Back](https://ids.si.edu/ids/deliveryService?id=NMAAHC-2007_3_900b_002) | Smithsonian NMAAHC, CC0 1.0 | Object 2007.3.900a.b, pants component b. The back shows the same waist and legs without the front tucks. |
+
+Reviewed Commons T-shirts and jerseys yielded duplicate front views, garment details, disputed rights, or mannequin views. No pair for tees, denim, jerseys or hoodies met all criteria in this review.

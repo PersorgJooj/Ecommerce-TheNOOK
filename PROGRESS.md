@@ -57,3 +57,13 @@ Lint, TypeScript, build, 15 unit tests, PostgreSQL integration, the restart chec
 ## Wikimedia garment sourcing, 2026-12-06
 
 Verified destination access to the Commons API and upload host. Reviewed per-file CC0 metadata and visually compared the downloaded front and back of two Met collection garments. Decoded all four local WebPs and recorded their sources in docs/ASSET_CREDITS.md. This asset-only change adds no listings or database writes.
+
+## Hallmark storefront refinement and real garment demo, 2026-12-06
+
+Added two independently photographed Smithsonian garment pairs and exposed them through the local academic catalog. Hairline category links, a simplified hero, high-contrast controls, consistent spacing and full-garment media frames retain the dark NOOK identity. Tested fresh migration and seed in a loopback PostgreSQL instance. Two catalog refreshes kept the same demo IDs and row count. A rollback-only refresh check preserved an owner-edited name, upload path and zero stock. Existing legacy identities remain separate from the two new photo SKUs.
+
+ESLint, TypeScript, production build, 15 unit tests, PostgreSQL API integration, API restart and the six-test Chromium suite passed. Chromium switched both galleries, decoded all runtime images on the checked storefront routes and detected no horizontal overflow at 360, 390, 768 or 1440 px. The integration and workflow suites used a separate disposable database. See [storefront captures and audit](docs/storefront-review/README.md) and [photo provenance](docs/ASSET_CREDITS.md).
+
+Rendered Hallmark before and after across the storefront. The baseline had 41 failures and 99 reflex findings. The final run had zero failures, two documented exceptions, five warnings and 30 notes. The exceptions cover the gallery's image-button dimensions and the checkout sign-in form. The kept check matched 17 links, one field, 26 handlers and two headings from the baseline. ESLint excludes the vendored Hallmark directory and Hallmark's own renderer ran separately.
+
+The final browser sweep observed zero homepage layout shift at all four widths and a maximum observed score of 0.046 across the checked routes. Reserved loading space and a viewport-height storefront shell keep the footer stable through catalog loads and checkout sign-in redirects.

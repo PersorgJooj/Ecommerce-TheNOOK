@@ -60,7 +60,7 @@ function ProductCard({ product }: { product: Product }) {
       </div>
       <div className="card-info">
         <div className="card-title"><h3>{product.name}</h3><strong>{money(product.price)}</strong></div>
-        <div className="card-meta">{product.size} · {product.condition}</div>
+        <div className="card-meta"><span>{product.size}</span><span>{product.condition}</span></div>
         {product.stock > 0 && <div className="card-stock">{labelStock(product.stock, product.reserved_stock)}</div>}
       </div>
     </Link>
@@ -70,19 +70,19 @@ function ProductCard({ product }: { product: Product }) {
 export function Home() {
   const products = useQuery<Product[]>('/products')
   const categories = useQuery<Category[]>('/categories')
+  const loading = (!products.data && !products.error) || (!categories.data && !categories.error)
   return <>
     <section className="hero">
       <div className="hero-image"><img src="/demo/nook-shop-rack.webp" alt="Graphic tees on hangers inside the NOOK thrift shop" fetchPriority="high" /></div>
       <div className="wrap hero-inner">
         <div className="hero-copy">
-          <p className="eyebrow">NOOK THRIFT</p>
-          <h1>SECONDHAND.<br/><em>STREET READY.</em></h1>
-          <p>Graphic tees, vintage shirts and worn-in layers. Order online and pick up at NOOK.</p>
+          <h1>SECONDHAND.<br/>STREET READY.</h1>
+          <p>Browse secondhand clothing, order online and pick up at NOOK.</p>
           <Button asChild><Link to="/shop">Shop the drop <ArrowRight size={19}/></Link></Button>
         </div>
       </div>
     </section>
-    <div className="wrap">
+    {loading ? <div className="wrap catalog-loading"><Message>Loading garments…</Message></div> : <div className="wrap">
       {(products.data?.length ?? 0) > 0 && <section className="category-section" aria-labelledby="categories">
         <h2 id="categories">Shop by category</h2>
         <Message error={categories.error}>{categories.data ? undefined : 'Loading categories…'}</Message>
@@ -92,7 +92,7 @@ export function Home() {
       </section>}
       <section className="merch-section drops">
         <div className="section-heading"><h2>Latest drops</h2><Link to="/shop">View all <ArrowRight size={17}/></Link></div>
-        <Message error={products.error}>{products.data ? products.data.length ? undefined : 'No garments are listed yet.' : 'Loading garments…'}</Message>
+        <Message error={products.error}>{products.data ? products.data.length ? undefined : 'No garments are listed yet.' : undefined}</Message>
         <div className="product-grid">{products.data?.slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>
       {products.data?.some(product => product.stock > 0 && product.price < 35000) && <section className="merch-section">
@@ -100,7 +100,7 @@ export function Home() {
         <div className="product-grid">{products.data?.filter(product => product.stock > 0 && product.price < 35000).slice(0, 5).map(product => <ProductCard key={product.id} product={product}/>)}</div>
       </section>}
       <aside className="pickup-note"><PackageCheck/><div><strong>Collect your finds in person</strong><p>Pickup only. Checkout uses a simulated payment and does not collect money.</p></div></aside>
-    </div>
+    </div>}
   </>
 }
 
@@ -160,7 +160,7 @@ export function Detail() {
   const [actionError, setActionError] = useState('')
   const navigate = useNavigate()
   useEffect(() => { setPhoto(0); setQuantity(1); setNotice(''); setActionError('') }, [id])
-  if (!product) return <div className="wrap page"><Message error={error}>Loading garment…</Message><Link to="/shop">Continue browsing</Link></div>
+  if (!product) return <div className={error ? "wrap page" : "wrap page catalog-loading"}><Message error={error}>Loading garment…</Message><Link to="/shop">Continue browsing</Link></div>
   const images = [product.front, product.back, ...product.details]
   const photoLabel = (index: number) => index === 0 ? 'Front' : index === 1 ? 'Back' : 'Detail ' + (index - 1)
   async function add(buyNow: boolean) {
@@ -191,8 +191,8 @@ export function Detail() {
         </button>)}</div>
       </section>
       <section className="detail-copy">
-        <p className="eyebrow">{product.category} / {product.sku}</p>
         <h1>{product.name}</h1>
+        <p className="product-reference">{product.category} / {product.sku}</p>
         <div className="detail-price-row"><p className="detail-price">{money(product.price)}</p>
           <p className={product.stock ? 'available' : 'muted'}>{labelStock(product.stock, product.reserved_stock)}</p>
         </div>
@@ -287,7 +287,7 @@ export function Cart() {
 }
 
 function Items({ items }: { items: Item[] }) {
-  return <ul className="items">{items.map(item => <li key={item.id}><span><strong>{item.name}</strong><small>{item.sku} · {item.size} · {item.color} · {item.condition} · {money(item.price)} × {item.quantity}</small></span><b>{money(item.price * item.quantity)}</b></li>)}</ul>
+  return <ul className="items">{items.map(item => <li key={item.id}><span><strong>{item.name}</strong><small>{item.sku}, {item.size}, {item.color}, {item.condition}<br/>{money(item.price)} × {item.quantity}</small></span><b>{money(item.price * item.quantity)}</b></li>)}</ul>
 }
 
 export function Checkout() {

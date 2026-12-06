@@ -52,7 +52,7 @@ npm run build
 npm start
 ```
 
-The seed creates the configured accounts and product categories. Sign in as the owner to add and publish garments with real photos.
+The seed creates the configured accounts, categories and two academic demo listings with Smithsonian photographs. Demo prices, condition grades and stock are simulated. Sign in as the owner to add and publish shop garments with their own front and back photos.
 
 ## Everyday startup and stopping
 
