@@ -33,3 +33,11 @@ The first Playwright journey run timed out on a test locator for the category se
 | Sign-in on the reported Windows workstation | NOT RUN. The affected device, its browser console and its local PostgreSQL logs were unavailable. The Cloud reproductions establish defects with matching symptoms, while the exact trigger on that device remains unconfirmed. |
 
 Assets are generated photographic-style samples and reconstructed backs. The supplied shop photographs informed the composition. Use the update procedure in LOCAL_SETUP.md to keep existing credentials, orders and files.
+
+## SRS reservation and simulated payment workflow
+
+- Baseline at `e10a477`: lint, typecheck, build, 15 unit tests, PostgreSQL API integration, restart and 6 Chromium tests passed before application changes.
+- Compliance branch: lint, typecheck, production build, 15 unit tests, PostgreSQL integration, restart and 6 Chromium tests passed. The integration suite verified competing reservations, expiry/rejection/cancellation, owner-only confirmation, exactly-once deduction and sale, rollback after a forced sales-write failure, saved reports, and pickup redemption. The restart test verified persisted sessions, confirmed payment, inventory, history and a saved sales report.
+- Migration `002.sql` passed on a fresh PostgreSQL 17 database and on a separate restored copy of the previous synthetic demo. The copied-data test compared existing rows, reapplied the migrator, verified no historical payment or sale backfill, and exercised legacy approval and cancellation without a second deduction. The original database and upload files were separate from these tests. The runtime role could reverse a sale but could not edit its amount, delete payments, or edit/delete report snapshots.
+- Chromium checked page width at 360, 390, 768 and 1440 px and exercised the complete reserve → simulated QR → confirm → prepare → pickup flow. Reviewed checkout, pending order, storefront, inventory, report and owner screens using the design rules in DESIGN.md.
+- See [SRS traceability](docs/SRS_COMPLIANCE.md) and [upgrade and rollback instructions](LOCAL_SETUP.md).
