@@ -72,7 +72,7 @@ Editing a demo password in `.env` affects new account provisioning. An existing 
 
 ## Update after a GitHub merge
 
-Stop NOOK with **Ctrl+C**. In the existing project folder, check your branch and local changes before pulling:
+Stop NOOK with **Ctrl+C**. Back up the database and upload directory together before upgrading, and record the current checkout with `git rev-parse HEAD`. In the existing project folder, check your branch and local changes before pulling:
 
 ```powershell
 cd C:\Ecommerce-TheNOOK
@@ -91,7 +91,7 @@ npm run build
 npm start
 ```
 
-If Git reports a diverged branch or any command fails, resolve that issue before continuing. The migration command applies pending migrations. The catalog command adds missing demo categories and products without overwriting existing listings or stock. Keep your existing `.env`, PostgreSQL database, passwords, and upload folder. A normal update needs no database reset.
+If Git reports a diverged branch or any command fails, resolve that issue before continuing. The migration command applies pending migrations transactionally. Migration `002.sql` preserves the existing rows and their original stock accounting. Historical simulated payments and sales remain unrecorded. The catalog command adds missing demo categories and products without overwriting existing listings or stock. Keep your existing `.env`, PostgreSQL database, passwords, and upload folder. A normal update needs no database reset.
 
 ## Troubleshooting
 
@@ -114,10 +114,10 @@ Docker Desktop is another way to run PostgreSQL. Set `POSTGRES_PASSWORD` and `PO
 ## Walk through an order
 
 1. Browse the catalog, select a garment with available stock, view its front and back, and add it to your bag or choose Buy now.
-2. Sign in as a customer, enter pickup contact details, acknowledge the simulated QR step and submit. Check the unpaid receipt.
-3. In the owner workspace, approve demo fulfillment and mark the order ready for pickup.
+2. Sign in as a customer, enter and review pickup contact details, then select **Reserve items**. On the pending order page, acknowledge the simulated QR step. The hold lasts 30 minutes.
+3. In the owner workspace, open Orders and select **Confirm simulated payment**. Refresh the customer order to view the printable unpaid receipt. Select **Start preparation**, then **Mark ready for pickup**.
 4. Refresh customer order status. Copy the pickup code and enter it in Owner → Orders → Verify pickup. Review the matching order and confirm handover.
-5. Confirm the customer receipt shows Completed and the code has disappeared. Use the reports page to see the updated demo order counts. To demonstrate restoration, cancel a different, unfulfilled order and check the original listing stock.
+5. Confirm the customer receipt shows Completed and the code has disappeared. Use Reports to generate and reopen a saved snapshot of demo sales and inventory. To demonstrate restoration, cancel a different, unfulfilled order and check the original listing stock.
 
 The demo includes 16 fictional listings and two example orders when both demo accounts are configured. Pickup address and hours are placeholders. Public registration only grants customer access.
 
@@ -136,6 +136,8 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+To verify the upgrade path, restore a pre-upgrade demo dump containing only migration `001.sql` into a separate disposable database. Set `TEST_LEGACY_ADMIN_URL` and `TEST_LEGACY_APP_URL` to that copy, then run `node --test tests/migration.test.mjs`. The test inserts fixtures, upgrades that copy, and exercises legacy confirmation and cancellation. Use a fresh restore for every run.
+
 When suitable Chromium is already installed, set `CHROMIUM_PATH` to use it. Responsive screenshots are written to the ignored `test-results/` directory.
 
 ## Back up and restore
@@ -148,6 +150,10 @@ Copy-Item -Recurse runtime\uploads nook-upload-backup
 ```
 
 Adjust the port and paths for your configuration. Keep backups private and outside the repository. To restore, provision a fresh empty local `nook` database and the same restricted role, then run `pg_restore --exit-on-error -h 127.0.0.1 -p 5432 -U postgres -d nook nook-backup.dump`. Restore the image backup to the configured `UPLOAD_DIR` before starting. Rerun migrations to apply grants and confirm photos and receipts load.
+
+### Roll back an upgrade
+
+Stop the application and keep the upgraded database and uploads available for investigation. Restore the pre-upgrade database dump to a separate, empty database and copy the matching upload backup into a separate directory. Use the restricted PostgreSQL role from the backed-up installation and repoint both database URLs and `UPLOAD_DIR` to the restored copies. Run the previous recorded commit in a separate checkout, then run `npm ci`, `npm run build`, and `npm start` there. Check login, catalog images and a prior receipt before returning the restored instance to use. The new schema is a forward migration. Running the old binary against it can bypass reservation accounting. Any activity recorded after the backup stays in the upgraded database.
 
 ## Reset a disposable test database
 

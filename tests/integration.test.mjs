@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { makePool } from '../server/db.mjs'
 
 const base = process.env.TEST_BASE_URL || 'http://localhost:3100'
 const sampleFront = await readFile('public/demo/no-001-front.webp')
@@ -28,6 +29,7 @@ async function expectStatus(promise, status) {
   return result.data
 }
 const post = (api, path, body) => api(path, { method: 'POST', body })
+const acknowledge = (api, id) => post(api, '/orders/' + id + '/payment-acknowledgement')
 const patch = (api, path, body) => api(path, { method: 'PATCH', body })
 const transition = (api, id, action, extra = {}) => post(api, '/owner/orders/' + id + '/transition', { action, ...extra })
 const fields = category => ({
@@ -47,6 +49,7 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
   assert.ok(process.env.DEMO_OWNER_EMAIL && process.env.DEMO_OWNER_PASSWORD, 'Configure the seeded demo owner in .env.')
   const visitor = client(), owner = client(), buyerA = client(), buyerB = client()
   const publishedFixtures = []
+  const admin = makePool(process.env.DATABASE_ADMIN_URL)
   try {
     await expectStatus(visitor('/health'), 200)
     const catalog = await expectStatus(visitor('/products'), 200)
@@ -116,14 +119,58 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
     await expectStatus(post(winner, '/orders', { ...inputOrder, notes: 'Different payload' }), 409)
     await expectStatus(loser('/orders/' + id), 404)
     assert.equal((await expectStatus(visitor('/products/' + garment.id), 200)).stock, 0)
+    const held = await expectStatus(visitor('/products/' + garment.id), 200)
+    assert.deepEqual([held.physical_stock, held.reserved_stock, held.stock], [1,1,0])
+    await expectStatus(post(loser, '/quote', cart), 409)
+    await expectStatus(patch(owner, '/owner/inventory/' + garment.id, { delta: -1, identical: false }), 409)
     const receipt = await expectStatus(winner('/orders/' + id), 200)
+    assert.equal(receipt.status, 'pending')
+    assert.equal(receipt.simulated_payment_confirmed_at, null)
+    assert.equal(receipt.simulated_payment_acknowledged_at, null)
     assert.equal(receipt.total, 24125)
     assert.equal(receipt.payment_status, 'unpaid')
     assert.equal(receipt.phone, '+639171234567')
     assert.equal(receipt.code, null)
     assert.equal(receipt.items[0].name, edited.name)
     await expectStatus(transition(owner, id, 'complete', { code: '0'.repeat(24), confirmed: true }), 409)
-    await expectStatus(transition(owner, id, 'approve'), 200)
+    await expectStatus(transition(winner, id, 'approve'), 403)
+    await expectStatus(transition(owner, id, 'approve'), 409)
+    await expectStatus(acknowledge(loser, id), 404)
+    await expectStatus(acknowledge(owner, id), 403)
+    await expectStatus(acknowledge(winner, id), 200)
+    const acknowledged = await expectStatus(winner('/orders/' + id), 200)
+    await expectStatus(acknowledge(winner, id), 200)
+    assert.equal((await expectStatus(winner('/orders/' + id), 200)).simulated_payment_acknowledged_at, acknowledged.simulated_payment_acknowledged_at)
+    assert.equal(acknowledged.simulated_payment_confirmed_at, null)
+
+    // Fail the final sales write after payment and stock changes have executed.
+    await admin.query("ALTER TABLE sales_transactions ADD CONSTRAINT integration_reject_sale CHECK (order_id <> '" + id + "') NOT VALID")
+    try {
+      const failed = await expectStatus(transition(owner, id, 'approve'), 500)
+      assert.equal(failed.error, 'The request failed. Try again.')
+      const after = await expectStatus(visitor('/products/' + garment.id), 200)
+      assert.deepEqual([after.physical_stock, after.reserved_stock, after.stock], [1,1,0])
+      const pending = await expectStatus(winner('/orders/' + id), 200)
+      assert.equal(pending.status, 'pending')
+      assert.equal(pending.simulated_payment_confirmed_at, null)
+      assert.equal((await admin.query('SELECT 1 FROM sales_transactions WHERE order_id=$1', [id])).rowCount, 0)
+    } finally {
+      await admin.query('ALTER TABLE sales_transactions DROP CONSTRAINT integration_reject_sale')
+    }
+
+    const confirmations = await Promise.all([transition(owner, id, 'approve'), transition(owner, id, 'approve')])
+    assert.deepEqual(confirmations.map(row => row.status).sort(), [200,409])
+    const confirmed = await expectStatus(winner('/orders/' + id), 200)
+    assert.equal(confirmed.status, 'confirmed')
+    assert.ok(confirmed.simulated_payment_confirmed_at)
+    assert.equal(confirmed.payment_status, 'unpaid')
+    assert.equal(confirmed.code, null)
+    const finalized = await expectStatus(visitor('/products/' + garment.id), 200)
+    assert.deepEqual([finalized.physical_stock, finalized.reserved_stock, finalized.stock], [0,0,0])
+    assert.deepEqual((await admin.query('SELECT total_amount,reversed_at FROM sales_transactions WHERE order_id=$1', [id])).rows,
+      [{ total_amount: 24125, reversed_at: null }])
+    await expectStatus(transition(owner, id, 'ready'), 409)
+    await expectStatus(transition(owner, id, 'prepare'), 200)
     await expectStatus(transition(owner, id, 'ready'), 200)
     const { code } = await expectStatus(winner('/orders/' + id), 200)
     assert.match(code, /^[A-F0-9]{24}$/)
@@ -133,22 +180,51 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
 
     const otherCart = [{ id: second.id, quantity: 1 }]
     const otherQuote = await expectStatus(post(loser, '/quote', otherCart), 200)
+    for (const action of ['cancel', 'reject', 'expire']) {
+      const heldOrder = await expectStatus(post(loser, '/orders', quoted(otherCart, otherQuote)), 200)
+      if (action === 'expire') {
+        await admin.query("UPDATE orders SET reservation_expires_at=now()-interval '1 second' WHERE id=$1", [heldOrder.id])
+        await expectStatus(transition(owner, heldOrder.id, 'approve'), 409)
+      } else {
+        await expectStatus(transition(owner, heldOrder.id, action), 200)
+        await expectStatus(transition(owner, heldOrder.id, action), 409)
+      }
+      const released = await expectStatus(visitor('/products/' + second.id), 200)
+      assert.deepEqual([released.physical_stock, released.reserved_stock, released.stock], [1,0,1])
+      assert.equal((await expectStatus(loser('/orders/' + heldOrder.id), 200)).status,
+        { cancel: 'cancelled', reject: 'rejected', expire: 'expired' }[action])
+      assert.equal((await admin.query('SELECT 1 FROM sales_transactions WHERE order_id=$1', [heldOrder.id])).rowCount, 0)
+    }
     const other = await expectStatus(post(loser, '/orders', quoted(otherCart, otherQuote)), 200)
+    await expectStatus(acknowledge(loser, other.id), 200)
     await expectStatus(transition(owner, other.id, 'approve'), 200)
+    await expectStatus(transition(owner, other.id, 'prepare'), 200)
     await expectStatus(transition(owner, other.id, 'ready'), 200)
     const otherCode = (await expectStatus(loser('/orders/' + other.id), 200)).code
     await expectStatus(transition(owner, other.id, 'complete', { code, confirmed: true }), 409)
     await expectStatus(transition(owner, id, 'complete', { code, confirmed: true }), 200)
     await expectStatus(transition(owner, id, 'complete', { code, confirmed: true }), 409)
     assert.equal((await expectStatus(visitor('/products/' + garment.id), 200)).stock, 0)
+    const saved = await expectStatus(post(owner, '/owner/reports', {}), 201)
+    assert.ok(saved.sales.count >= 2)
+    assert.equal(saved.inventory.available_units, saved.inventory.physical_units - saved.inventory.reserved_units)
+    await expectStatus(loser('/owner/reports/saved/' + saved.id), 403)
     const cancellation = await Promise.all([transition(owner, other.id, 'cancel'), transition(owner, other.id, 'cancel')])
     assert.deepEqual(cancellation.map(row => row.status).sort(), [200,409])
     await expectStatus(post(owner, '/owner/pickup/lookup', { code: otherCode }), 404)
+    const revised = await expectStatus(owner('/owner/reports'), 200)
+    assert.equal(revised.sales.count, saved.sales.count - 1)
+    assert.equal(revised.sales.reversed_count, saved.sales.reversed_count + 1)
+    assert.equal(Number(revised.sales.reversed_value), Number(saved.sales.reversed_value) + 24125)
+    assert.deepEqual(await expectStatus(owner('/owner/reports/saved/' + saved.id), 200), saved)
+    assert.ok((await expectStatus(owner('/owner/reports/saved'), 200)).some(report => report.id === saved.id))
     assert.equal((await expectStatus(visitor('/products/' + second.id), 200)).stock, 1)
     assert.equal((await expectStatus(loser('/orders/' + other.id), 200)).code, null)
     const retryQuote = await expectStatus(post(loser, '/quote', otherCart), 200)
     const raceOrder = await expectStatus(post(loser, '/orders', quoted(otherCart, retryQuote)), 200)
+    await expectStatus(acknowledge(loser, raceOrder.id), 200)
     await expectStatus(transition(owner, raceOrder.id, 'approve'), 200)
+    await expectStatus(transition(owner, raceOrder.id, 'prepare'), 200)
     await expectStatus(transition(owner, raceOrder.id, 'ready'), 200)
     const raceCode = (await expectStatus(loser('/orders/' + raceOrder.id), 200)).code
     const race = await Promise.all([
@@ -161,6 +237,7 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
     assert.ok((await expectStatus(owner('/owner/reports?status=completed'), 200)).orders[0].count >= 1)
     assert.ok((await expectStatus(owner('/owner/customers'), 200)).some(customer => customer.email === email))
   } finally {
+    await admin.end()
     for (const product of publishedFixtures) {
       await patch(owner, '/owner/products/' + product.id, listingForm({ ...product, status: 'archived' }, {}))
     }
