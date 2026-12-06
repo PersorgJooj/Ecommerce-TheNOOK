@@ -34,7 +34,7 @@ jobs:
           echo "DEMO_OWNER_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
           echo "DEMO_CUSTOMER_PASSWORD=$(openssl rand -hex 18)" >> "$GITHUB_ENV"
           psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE nook_app LOGIN PASSWORD 'local-ci-app'"
-      - run: npm run db:migrate && npm run db:seed && npm run db:examples
+      - run: npm run db:migrate && npm run db:seed && node tests/seed-catalog.mjs && npm run db:examples
       - run: |
           npm start > /tmp/nook-server.log 2>&1 &
           for attempt in {1..30}; do

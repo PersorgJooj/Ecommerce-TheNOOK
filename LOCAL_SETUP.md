@@ -52,7 +52,7 @@ npm run build
 npm start
 ```
 
-The seed creates the configured accounts and demo listings. For two optional sample orders, run `npm run db:examples` after seeding, before starting the server.
+The seed creates the configured accounts, categories and two academic demo listings with Smithsonian photographs. Demo prices, condition grades and stock are simulated. Sign in as the owner to add and publish shop garments with their own front and back photos.
 
 ## Everyday startup and stopping
 
@@ -119,17 +119,19 @@ Docker Desktop is another way to run PostgreSQL. Set `POSTGRES_PASSWORD` and `PO
 4. Refresh customer order status. Copy the pickup code and enter it in Owner → Orders → Verify pickup. Review the matching order and confirm handover.
 5. Confirm the customer receipt shows Completed and the code has disappeared. Use Reports to generate and reopen a saved snapshot of demo sales and inventory. To demonstrate restoration, cancel a different, unfulfilled order and check the original listing stock.
 
-The demo includes 16 fictional listings and two example orders when both demo accounts are configured. Pickup address and hours are placeholders. Public registration only grants customer access.
+Fresh installations start without product listings. Publish garments from the owner workspace using real front and back photographs. Migration `003.sql` archives old demo listings that still use generated photos while retaining their stock and order links. Pickup address and hours are placeholders. Public registration only grants customer access.
 
 ## Verify
 
-Start a dedicated local demo database and server. The API and browser suites create fictional accounts, products, and orders, so use a disposable demo database. Set `TEST_BASE_URL` to the app origin if it differs from the default.
+Start a fresh disposable local test database and server. The API and browser suites create fictional accounts, products, and orders, so use a disposable demo database. Set `TEST_BASE_URL` to the app origin if it differs from the default.
 
 ```sh
 npm run lint
 npm run typecheck
 npm test
 npm run build
+node tests/seed-catalog.mjs
+npm run db:examples
 npm run test:integration
 npm run test:restart
 npx playwright install chromium
