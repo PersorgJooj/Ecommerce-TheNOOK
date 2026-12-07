@@ -77,3 +77,24 @@ Ran `npm run db:catalog` twice on the existing loopback demo. It returned 30 act
 ESLint, TypeScript, production build, all 15 unit tests, PostgreSQL integration and restart, and all six Chromium workflow tests passed. The workflow database was separate from the 30-listing demo. Browser checks decoded all 60 catalog views, switched all 30 galleries, verified available purchase controls, category filters, reset and search, and measured no horizontal overflow at 360, 390, 768 and 1440 px. The populated desktop and mobile views are linked in the [storefront review](docs/storefront-review/README.md#expanded-30-listing-catalog).
 
 Rendered Hallmark across home, shop, detail, bag and checkout. It produced 25 screenshots and reported zero failures, two image-density findings, six warnings and two existing exceptions. The image density reflects the expanded merchandise and the requested photo-led design. The frontend source and styles were preserved. [Image credits and sourcing limits](docs/ASSET_CREDITS.md#catalog-expansion-to-30-demo-garments)
+
+## Strict single-piece inventory, 2026-12-07
+
+Each listing now represents one garment. A new listing starts with stock 1, stock stays at zero or one, and every order line has quantity 1. The owner form no longer has a quantity input or identical-piece checkbox, and inventory adjustments cannot raise stock above one. The bag adds each listing once, has no quantity selector, and loads older saved bags as one piece per listing. Migration `004.sql` adds a `NOT VALID` single-piece check on new order lines and an insert trigger on new listings. Existing stock above one and recorded order quantities are unchanged. The API only lets legacy stock decrease, and cancelling a legacy order restores its full recorded quantity once. See [SRS traceability](docs/SRS_COMPLIANCE.md#single-piece-inventory-policy).
+
+All checks ran on Windows 11 with Node.js v24.19.0 against a disposable loopback PostgreSQL 18.4 cluster. The cluster had a `nook` database built with `npm run db:migrate`, `npm run db:seed`, `node tests/seed-catalog.mjs` and `npm run db:examples`. A separate `nook_legacy` database held only `001.sql` and three legacy listings. The normal demo database and its uploads were not used.
+
+| Check | Outcome |
+| --- | --- |
+| ESLint, TypeScript and Vite production build | PASS |
+| Vitest | PASS, 23 tests. New cases cover initial stock, quantity-one lines and the adjustment cap. |
+| PostgreSQL API integration | PASS, 2 tests. The new test rejects stock 0, 2 and 1000 on creation, a direct database insert with stock 2, an adjustment above one and quantity-two quotes and orders. It also races two overlapping two-item carts, checks concurrent cancellation and exactly-once restoration, keeps a completed sale sold out, refreshes the demo catalog twice without changes, and serves uploaded photos. |
+| API restart | PASS |
+| Legacy `001.sql` upgrade | PASS. A two-unit legacy line on a five-unit listing survived the upgrade unchanged. A new quantity-two line was rejected. One of two concurrent cancellations restored stock to five, and an increase above the legacy stock was rejected. |
+| Playwright Chromium | PASS, 7 tests, using the installed Chromium 1243 build through `CHROMIUM_PATH`. The new test covers repeat adds to the bag, the absent quantity controls, migration of a saved three-unit bag, the add form and the inventory error. Overflow checks passed at 360, 390, 768 and 1440 px. |
+| Hallmark `sloplint` static tier | 0 FAIL, 6 WARN, 1 rejected waiver and 13 notes on the detail and bag routes. All findings are on unchanged lines. The render tier did not run because `puppeteer-core` is not installed. |
+| Windows PowerShell scripts | NOT RUN. No script changed. |
+
+The first integration run failed because the new test's direct-insert query omitted the category parameter. The query was fixed and the rerun passed. The first Playwright run could not launch the browser version pinned by Playwright. The rerun used the installed Chromium build.
+
+The requested requirement IDs FR-ORD-5 and FR-ORD-9 do not appear in the repository or its reference archives, so traceability continues by diagram element.

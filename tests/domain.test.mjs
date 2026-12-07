@@ -1,16 +1,16 @@
-import { contactInput, fieldErrors } from '../shared/validation.mjs'
+import { contactInput, fieldErrors, inventoryInput } from '../shared/validation.mjs'
 import { allowsOrigin, webConfig } from '../server/local-config.mjs'
 import { describe, expect, it } from 'vitest'
-import { checkout, productInput, quoteFor } from '../server/domain.mjs'
+import { checkout, lineItems, productInput, quoteFor } from '../server/domain.mjs'
 
 const first = { id: 1, sku: 'A1', name: 'Shirt', size: 'M', color: 'Black', condition: 'Good', price: 12345, stock: 1, status: 'published' }
 const second = { ...first, id: 2, stock: 3, price: 2345 }
 
 describe('stock and quotes', () => {
   it('calculates integer totals and normalizes order independent of cart ordering', () => {
-    const lines = [{ id: 2, quantity: 3 }, { id: 1, quantity: 1 }]
+    const lines = [{ id: 2, quantity: 1 }, { id: 1, quantity: 1 }]
     const result = quoteFor(lines, [first, second])
-    expect(result.total).toBe(19380)
+    expect(result.total).toBe(14690)
     expect(result.quote).toBe(quoteFor([...lines].reverse(), [second, first]).quote)
     expect(result.quote).not.toBe(quoteFor(lines, [{ ...first, price: 12300 }, second]).quote)
   })
@@ -22,10 +22,27 @@ describe('stock and quotes', () => {
     expect(checkout.safeParse({ ...input, acknowledged: false, lines: [{ id: 1, quantity: 1 }] }).success).toBe(false)
     expect(checkout.safeParse({ ...input, acknowledged: true, lines: [{ id: 1, quantity: 1 }, { id: 1, quantity: 1 }] }).success).toBe(false)
   })
-  it('requires confirmation for an initial quantity above one', () => {
-    const input = { sku: 'DEMO', name: 'Shirt', category_id: 1, size: 'M', color: 'Black', condition: 'Good', description: 'Sample', flaws: 'None', price: 999, stock: 2, status: 'draft' }
-    expect(productInput.safeParse(input).success).toBe(false)
-    expect(productInput.safeParse({ ...input, identical: 'yes' }).success).toBe(true)
+})
+
+describe('single-piece listings', () => {
+  const input = { sku: 'DEMO', name: 'Shirt', category_id: 1, size: 'M', color: 'Black', condition: 'Good', description: 'Sample', flaws: 'None', price: 999, status: 'draft' }
+  it.each([undefined, 1, '1'])('accepts a new listing with stock %s', stock => {
+    expect(productInput.safeParse({ ...input, stock }).success).toBe(true)
+  })
+  it.each([0, 2, '2', 1000])('rejects initial stock %s, even when pieces are claimed identical', stock => {
+    const result = productInput.safeParse({ ...input, stock, identical: 'yes' })
+    expect(result.success).toBe(false)
+    expect(fieldErrors(result.error).stock).toMatch(/one garment/)
+  })
+  it('rejects more than one unit of a listing while allowing distinct listings', () => {
+    expect(lineItems.safeParse([{ id: 1, quantity: 1 }, { id: 2, quantity: 1 }]).success).toBe(true)
+    expect(lineItems.safeParse([{ id: 1, quantity: 2 }]).success).toBe(false)
+    expect(lineItems.safeParse([{ id: 1, quantity: 0 }]).success).toBe(false)
+  })
+  it('caps inventory adjustments at adding one piece', () => {
+    expect(inventoryInput.safeParse({ delta: 1 }).success).toBe(true)
+    expect(inventoryInput.safeParse({ delta: -3 }).success).toBe(true)
+    expect(inventoryInput.safeParse({ delta: 2 }).success).toBe(false)
   })
 })
 

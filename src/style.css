@@ -139,7 +139,6 @@ textarea { min-height: 96px; }
 .specs div { padding: 8px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 110px 1fr; gap: 4px; }
 dt { color: var(--muted); }
 dd { margin: 0; }
-.quantity { width: 95px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: clamp(15px,3vw,24px); }
 .panel h2 { margin-bottom: 12px; }
 .panel p + p { margin-top: 8px; }

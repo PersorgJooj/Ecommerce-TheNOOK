@@ -37,9 +37,9 @@ export const reportInput = z.object({
   path: ['through'], message: 'The end date must be on or after the start date.'
 })
 
+// Each listing is one garment. Stock above one exists only on legacy listings and may only decrease.
 export const inventoryInput = z.object({
-  delta: z.number('Enter a whole number.').int('Enter a whole number.').min(-1000, 'Enter an adjustment from −1000 to 1000.').max(1000, 'Enter an adjustment from −1000 to 1000.'),
-  identical: z.boolean()
+  delta: z.number('Enter a whole number.').int('Enter a whole number.').min(-1000, 'Enter an adjustment from −1000 to 1.').max(1, 'Enter an adjustment from −1000 to 1.')
 })
 export const centavosInput = z.number().int().min(1, 'Enter a price of at least ₱0.01.').max(10000000, 'Enter a price of ₱100,000 or less.')
 export const productInput = z.object({
@@ -49,12 +49,10 @@ export const productInput = z.object({
   condition: z.enum(conditions), measurements: text(250, 'Measurements').default(''),
   description: required(1000, 'A description'), flaws: required(500, 'A note about imperfections'),
   price: z.coerce.number().pipe(centavosInput),
-  stock: z.union([z.number(), z.string().trim().min(1, 'Enter the initial quantity.')]).pipe(
-    z.coerce.number().int('Enter a whole number.').min(0, 'Enter a quantity of zero or more.').max(1000, 'Enter a quantity of 1000 or less.')
-  ),
-  identical: z.enum(['yes','no']).default('no'),
+  // A new listing always starts with one piece. Editing ignores stock; use an inventory adjustment.
+  stock: z.literal([1, '1'], 'Each listing is one garment. List an identical garment separately with its own SKU and photos.').optional(),
   status: z.enum(['draft','published','archived'])
-}).refine(value => value.stock <= 1 || value.identical === 'yes', { path: ['identical'], message: 'Confirm that the pieces are identical.' })
+})
 
 export function fieldErrors(error) {
   /** @type {Record<string, string>} */

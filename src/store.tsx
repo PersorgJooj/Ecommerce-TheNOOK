@@ -23,7 +23,7 @@ export function RequireRole({ role }: { role: User['role'] }) {
 
 export function StoreLayout() {
   const { user } = useSession()
-  const count = useCart(state => state.lines.reduce((sum, line) => sum + line.quantity, 0))
+  const count = useCart(state => state.lines.length)
   const navigate = useNavigate()
   const [search] = useSearchParams()
   const term = search.get('q') || ''
@@ -155,11 +155,10 @@ export function Detail() {
   const { id } = useParams()
   const { data: product, error } = useQuery<Product>('/products/' + id)
   const [photo, setPhoto] = useState(0)
-  const [quantity, setQuantity] = useState(1)
   const [notice, setNotice] = useState('')
   const [actionError, setActionError] = useState('')
   const navigate = useNavigate()
-  useEffect(() => { setPhoto(0); setQuantity(1); setNotice(''); setActionError('') }, [id])
+  useEffect(() => { setPhoto(0); setNotice(''); setActionError('') }, [id])
   if (!product) return <div className={error ? "wrap page" : "wrap page catalog-loading"}><Message error={error}>Loading garment…</Message><Link to="/shop">Continue browsing</Link></div>
   const images = [product.front, product.back, ...product.details]
   const photoLabel = (index: number) => index === 0 ? 'Front' : index === 1 ? 'Back' : 'Detail ' + (index - 1)
@@ -170,13 +169,12 @@ export function Detail() {
     try {
       const { stock } = await request<Product>('/products/' + product.id)
       const cart = useCart.getState()
-      const existing = buyNow ? 0 : cart.lines.find(line => line.id === product.id)?.quantity || 0
-      const nextQuantity = quantity + existing
-      if (nextQuantity > stock || nextQuantity > 20) throw new Error('The requested quantity is unavailable. Check your bag or continue browsing.')
-      if (!buyNow && !existing && cart.lines.length >= 30) throw new Error('The bag can hold up to 30 different garments.')
-      if (buyNow) navigate('/checkout?buy=' + product.id + '&quantity=' + quantity)
+      if (!stock) throw new Error('This garment is no longer available. Continue browsing.')
+      if (buyNow) navigate('/checkout?buy=' + product.id)
+      else if (cart.lines.some(line => line.id === product.id)) setNotice('This garment is already in your bag.')
+      else if (cart.lines.length >= 30) throw new Error('The bag can hold up to 30 different garments.')
       else {
-        cart.setQuantity(product.id, nextQuantity)
+        cart.add(product.id)
         setNotice('Added to your bag.')
       }
     } catch (error) { setActionError(errorMessage(error)) }
@@ -200,7 +198,6 @@ export function Detail() {
         <dl className="specs">
           {[['Actual size',product.size],['Color',product.color],['Condition',product.condition],['Brand',product.brand],['Measurements',product.measurements],['Imperfections',product.flaws]].filter(([, value]) => value).map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
-        {product.stock > 1 && <label className="quantity">Quantity<input type="number" min="1" max={Math.min(20, product.stock)} value={quantity} onChange={event => setQuantity(Math.max(1, Math.min(20, product.stock, Number(event.target.value))))}/></label>}
         <div className="actions"><Button disabled={!product.stock} onClick={() => void add(false)}><ShoppingBag size={18}/> Add to bag</Button>
           {product.stock ? <Button variant="secondary" onClick={() => void add(true)}>Buy now</Button> : <Button asChild variant="secondary"><Link to="/shop">Continue browsing</Link></Button>}
         </div>
@@ -251,7 +248,7 @@ export function Auth() {
 }
 
 export function Cart() {
-  const { lines, setQuantity } = useCart()
+  const { lines, remove } = useCart()
   const { data, error } = useQuery<Product[]>('/products')
   const missing = data && lines.some(line => (data.find(product => product.id === line.id)?.stock ?? 0) < line.quantity)
   const total = lines.reduce((sum, row) => sum + (data?.find(product => product.id === row.id)?.price ?? 0) * row.quantity, 0)
@@ -266,10 +263,7 @@ export function Cart() {
         <div>{product ? <Link to={'/shop/' + line.id}><strong>{product.name}</strong></Link> : <strong>Unavailable listing</strong>}
         <p className="muted">{product ? product.size + ' · ' + money(product.price) : 'This garment is no longer listed.'}</p>
         {product && product.stock < line.quantity && <p className="error">{labelStock(product.stock, product.reserved_stock)}. Update your bag.</p>}</div>
-        {product && product.stock > 0 && <label>Quantity<select value={line.quantity} onChange={event => setQuantity(line.id, Number(event.target.value))}>
-          {line.quantity > product.stock && <option value={line.quantity}>{line.quantity} (unavailable)</option>}
-          {Array.from({ length: Math.min(product.stock, 20) }, (_, index) => <option key={index}>{index+1}</option>)}</select></label>}
-        <button className="text-button bag-remove" onClick={() => setQuantity(line.id, 0)}>Remove</button>
+        <button className="text-button bag-remove" onClick={() => remove(line.id)}>Remove</button>
       </article>
       })}
       <Button className="bag-back" asChild variant="secondary"><Link to="/shop">Continue browsing</Link></Button>
@@ -295,8 +289,7 @@ export function Checkout() {
   const cart = useCart()
   const [params] = useSearchParams()
   const buy = Number(params.get('buy'))
-  const quantity = Number(params.get('quantity') || '1')
-  const lines: Line[] = buy ? [{ id: buy, quantity }] : cart.lines
+  const lines: Line[] = buy ? [{ id: buy, quantity: 1 }] : cart.lines
   const lineKey = JSON.stringify(lines)
   const [quote, setQuote] = useState<Quote>()
   const [contact, setContact] = useState<{ contact: string; phone: string; notes: string }>()
