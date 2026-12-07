@@ -9,7 +9,7 @@ export const id = z.coerce.number().int().positive().max(2147483647)
 export const uuid = z.uuid()
 export const login = newAccountInput.pick({ email: true, password: true })
 export const lineItems = z.array(z.object({
-  id, quantity: z.number().int().min(1).max(20)
+  id, quantity: z.literal(1, 'Each listing is one garment. Add it to an order once.')
 })).min(1).max(30).refine(lines => new Set(lines.map(line => line.id)).size === lines.length, 'Duplicate listings')
 
 export const checkout = contactInput.extend({

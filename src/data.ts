@@ -88,12 +88,16 @@ export const useSession = create<{
   }
 }))
 
-export const useCart = create<{
-  lines: Line[]; setQuantity: (id: number, quantity: number) => void; clear: () => void
-}>()(persist(set => ({
+// Each listing is one garment, so a bag line always holds one piece.
+type Cart = { lines: Line[]; add: (id: number) => void; remove: (id: number) => void; clear: () => void }
+export const useCart = create<Cart>()(persist(set => ({
   lines: [],
-  setQuantity: (id, quantity) => set(({ lines }) => ({
-    lines: quantity > 0 ? [...lines.filter(line => line.id !== id), { id, quantity }] : lines.filter(line => line.id !== id)
-  })),
+  add: id => set(({ lines }) => ({ lines: [...lines.filter(line => line.id !== id), { id, quantity: 1 }] })),
+  remove: id => set(({ lines }) => ({ lines: lines.filter(line => line.id !== id) })),
   clear: () => set({ lines: [] })
-}), { name: 'nook-cart-v1' }))
+}), {
+  name: 'nook-cart-v1',
+  // Version 0 bags could hold several units of one listing; keep each listing once.
+  version: 1,
+  migrate: saved => ({ lines: ((saved as Partial<Cart>).lines || []).map(({ id }) => ({ id, quantity: 1 })) }) as Cart
+}))

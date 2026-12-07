@@ -38,7 +38,7 @@ function removeUpload(path) {
 }
 
 export async function saveProduct(pool, req, productId) {
-  const input = productInput.parse(productId ? { ...req.body, stock: 0 } : req.body)
+  const input = productInput.parse(productId ? { ...req.body, stock: undefined } : req.body)
   const saved = []
   const replaced = []
   let result
@@ -77,8 +77,8 @@ export async function saveProduct(pool, req, productId) {
       if (updated.front && previous) replaced.push(previous.front)
       if (updated.back && previous) replaced.push(previous.back)
       if (previous && details !== previous.details) replaced.push(...previous.details)
-      const { identical: _identical, stock, ...fields } = input
-      const values = { ...fields, ...(!previous && { stock }), front, back, details }
+      const { stock: _stock, ...fields } = input
+      const values = { ...fields, ...(!previous && { stock: 1 }), front, back, details }
       const columns = Object.keys(values)
       const parameters = Object.values(values)
       const assignments = columns.map((column, index) => column + '=$' + (index + 1))
