@@ -1,8 +1,10 @@
 import 'dotenv/config'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import { makePool } from '../server/db.mjs'
 
 const base = process.env.TEST_BASE_URL || 'http://localhost:3100'
@@ -102,10 +104,10 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
     assert.equal((await expectStatus(visitor('/products/' + garment.id), 200)).stock, 1)
     const mixed = [...cart, { id: second.id, quantity: 1 }]
     const mixedQuote = await expectStatus(post(buyerA, '/quote', mixed), 200)
-    await expectStatus(patch(owner, '/owner/inventory/' + second.id, { delta: -1, identical: false }), 200)
+    await expectStatus(patch(owner, '/owner/inventory/' + second.id, { delta: -1 }), 200)
     await expectStatus(post(buyerA, '/orders', quoted(mixed, mixedQuote)), 409)
     assert.equal((await expectStatus(visitor('/products/' + garment.id), 200)).stock, 1)
-    await expectStatus(patch(owner, '/owner/inventory/' + second.id, { delta: 1, identical: false }), 200)
+    await expectStatus(patch(owner, '/owner/inventory/' + second.id, { delta: 1 }), 200)
     const a = { ...quoted(cart, quote), total: 1 }
     const b = quoted(cart, quote)
     const contenders = [[buyerA, a], [buyerB, b]]
@@ -122,7 +124,7 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
     const held = await expectStatus(visitor('/products/' + garment.id), 200)
     assert.deepEqual([held.physical_stock, held.reserved_stock, held.stock], [1,1,0])
     await expectStatus(post(loser, '/quote', cart), 409)
-    await expectStatus(patch(owner, '/owner/inventory/' + garment.id, { delta: -1, identical: false }), 409)
+    await expectStatus(patch(owner, '/owner/inventory/' + garment.id, { delta: -1 }), 409)
     const receipt = await expectStatus(winner('/orders/' + id), 200)
     assert.equal(receipt.status, 'pending')
     assert.equal(receipt.simulated_payment_confirmed_at, null)
@@ -239,6 +241,110 @@ test('PostgreSQL API, role boundaries, uploads, checkout contention and pickup l
   } finally {
     await admin.end()
     for (const product of publishedFixtures) {
+      await patch(owner, '/owner/products/' + product.id, listingForm({ ...product, status: 'archived' }, {}))
+    }
+  }
+})
+
+const refreshCatalog = () => promisify(execFile)(process.execPath, ['db/refresh-catalog.mjs'])
+
+test('single-piece listings, distinct-item checkout, exactly-once restoration and idempotent catalog refresh', async () => {
+  const owner = client(), visitor = client(), buyerA = client(), buyerB = client()
+  const admin = makePool(process.env.DATABASE_ADMIN_URL)
+  const fixtures = []
+  try {
+    await expectStatus(post(owner, '/login', { email: process.env.DEMO_OWNER_EMAIL, password: process.env.DEMO_OWNER_PASSWORD }), 200)
+    for (const buyer of [buyerA, buyerB]) {
+      await expectStatus(post(buyer, '/register', { name: 'Single piece buyer', email: 'piece-' + randomUUID() + '@nook.test', password: randomUUID() }), 200)
+    }
+    const category = await expectStatus(post(owner, '/owner/categories', { name: 'API-' + randomUUID().slice(0, 8) }), 200)
+    for (const stock of [0, 2, 1000]) {
+      const rejected = await expectStatus(post(owner, '/owner/products', listingForm({ ...fields(category.id), stock, identical: 'yes' }, { front: sampleFront, back: sampleBack })), 400)
+      assert.match(rejected.fields.stock, /one garment/)
+    }
+    await assert.rejects(admin.query(
+      "INSERT INTO products(sku,name,category_id,brand,size,color,condition,measurements,description,flaws,price,stock,front,back,status) VALUES($1,'Direct insert',$2,'','M','Black','Good','','Fixture','None',100,2,'/f.webp','/b.webp','draft')",
+      ['DB-' + randomUUID(), category.id]), { code: '23514' })
+    async function piece() {
+      const { stock: _stock, ...input } = fields(category.id)
+      const product = await expectStatus(post(owner, '/owner/products', listingForm(input, { front: sampleFront, back: sampleBack })), 201)
+      fixtures.push(product)
+      return product
+    }
+    const [a, b, c] = [await piece(), await piece(), await piece()]
+    assert.deepEqual([a.physical_stock, a.reserved_stock, a.stock], [1, 0, 1])
+    await expectStatus(patch(owner, '/owner/inventory/' + a.id, { delta: 2 }), 400)
+    await expectStatus(patch(owner, '/owner/inventory/' + a.id, { delta: 1 }), 409)
+    await expectStatus(patch(owner, '/owner/inventory/' + a.id, { delta: -1 }), 200)
+    await expectStatus(patch(owner, '/owner/inventory/' + a.id, { delta: 1 }), 200)
+    const stocks = async (...products) => Promise.all(products.map(async product => {
+      const row = await expectStatus(visitor('/products/' + product.id), 200)
+      return [row.physical_stock, row.reserved_stock, row.stock]
+    }))
+    assert.deepEqual(await stocks(a), [[1, 0, 1]])
+
+    const one = [{ id: a.id, quantity: 1 }]
+    await expectStatus(post(buyerA, '/quote', [{ id: a.id, quantity: 2 }]), 400)
+    const oneQuote = await expectStatus(post(buyerA, '/quote', one), 200)
+    await expectStatus(post(buyerA, '/orders', { ...quoted(one, oneQuote), lines: [{ id: a.id, quantity: 2 }] }), 400)
+    assert.deepEqual(await stocks(a), [[1, 0, 1]])
+
+    // Overlapping distinct-item carts compete for b. Exactly one whole order reserves.
+    const ab = [{ id: a.id, quantity: 1 }, { id: b.id, quantity: 1 }]
+    const bc = [{ id: b.id, quantity: 1 }, { id: c.id, quantity: 1 }]
+    const abQuote = await expectStatus(post(buyerA, '/quote', ab), 200)
+    const bcQuote = await expectStatus(post(buyerB, '/quote', bc), 200)
+    assert.equal(abQuote.total, 2 * 24125)
+    const race = await Promise.all([post(buyerA, '/orders', quoted(ab, abQuote)), post(buyerB, '/orders', quoted(bc, bcQuote))])
+    assert.deepEqual(race.map(row => row.status).sort(), [200, 409])
+    const aWon = race[0].status === 200
+    const [winner, other] = aWon ? [buyerA, buyerB] : [buyerB, buyerA]
+    const orderId = race[aWon ? 0 : 1].data.id
+    assert.deepEqual(await stocks(a, b, c), aWon ? [[1, 1, 0], [1, 1, 0], [1, 0, 1]] : [[1, 0, 1], [1, 1, 0], [1, 1, 0]])
+    const reserved = aWon ? [a, b] : [b, c]
+    const order = await expectStatus(winner('/orders/' + orderId), 200)
+    assert.deepEqual(order.items.map(item => item.quantity), [1, 1])
+
+    await expectStatus(acknowledge(winner, orderId), 200)
+    await expectStatus(transition(owner, orderId, 'approve'), 200)
+    assert.deepEqual(await stocks(...reserved), [[0, 0, 0], [0, 0, 0]])
+    const cancels = await Promise.all([transition(owner, orderId, 'cancel'), transition(owner, orderId, 'cancel')])
+    assert.deepEqual(cancels.map(row => row.status).sort(), [200, 409])
+    assert.deepEqual(await stocks(a, b, c), [[1, 0, 1], [1, 0, 1], [1, 0, 1]])
+    for (const product of reserved) await expectStatus(patch(owner, '/owner/inventory/' + product.id, { delta: 1 }), 409)
+    assert.equal((await admin.query('SELECT 1 FROM sales_transactions WHERE order_id=$1 AND reversed_at IS NOT NULL', [orderId])).rowCount, 1)
+
+    // A completed sale keeps the garment sold out and cannot be cancelled back into stock.
+    const sold = [{ id: c.id, quantity: 1 }]
+    const soldOrder = await expectStatus(post(other, '/orders', quoted(sold, await expectStatus(post(other, '/quote', sold), 200))), 200)
+    await expectStatus(acknowledge(other, soldOrder.id), 200)
+    for (const action of ['approve', 'prepare', 'ready']) await expectStatus(transition(owner, soldOrder.id, action), 200)
+    const { code } = await expectStatus(other('/orders/' + soldOrder.id), 200)
+    await expectStatus(transition(owner, soldOrder.id, 'complete', { code, confirmed: true }), 200)
+    await expectStatus(transition(owner, soldOrder.id, 'cancel'), 409)
+    await expectStatus(patch(owner, '/owner/inventory/' + c.id, { delta: -1 }), 409)
+    assert.deepEqual(await stocks(c), [[0, 0, 0]])
+
+    // Refreshing the demo catalog twice neither duplicates nor restocks listings, and uploads stay served.
+    const demo = (await admin.query("SELECT id FROM products WHERE sku LIKE 'DEMO-%' AND stock=1 ORDER BY id LIMIT 1")).rows[0]
+    if (demo) await expectStatus(patch(owner, '/owner/inventory/' + demo.id, { delta: -1 }), 200)
+    const catalog = () => admin.query('SELECT id,sku,name,stock,front,back,details,status FROM products ORDER BY id').then(result => result.rows)
+    const before = await catalog()
+    await refreshCatalog()
+    await refreshCatalog()
+    assert.deepEqual(await catalog(), before)
+    if (demo) {
+      assert.equal(before.find(row => row.id === demo.id).stock, 0)
+      await expectStatus(patch(owner, '/owner/inventory/' + demo.id, { delta: 1 }), 200)
+    }
+    for (const path of [a.front, a.back]) {
+      const image = await fetch(base + path)
+      assert.equal(image.status, 200)
+      assert.equal(image.headers.get('content-type'), 'image/webp')
+    }
+  } finally {
+    await admin.end()
+    for (const product of fixtures) {
       await patch(owner, '/owner/products/' + product.id, listingForm({ ...product, status: 'archived' }, {}))
     }
   }

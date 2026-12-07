@@ -91,7 +91,7 @@ npm run build
 npm start
 ```
 
-If Git reports a diverged branch or any command fails, resolve that issue before continuing. The migration command applies pending migrations transactionally. Migration `002.sql` preserves the existing rows and their original stock accounting. Historical simulated payments and sales remain unrecorded. The catalog command adds missing demo categories and products without overwriting existing listings or stock. Keep your existing `.env`, PostgreSQL database, passwords, and upload folder. A normal update needs no database reset.
+If Git reports a diverged branch or any command fails, resolve that issue before continuing. The migration command applies pending migrations transactionally. Migration `002.sql` preserves the existing rows and their original stock accounting. Historical simulated payments and sales remain unrecorded. Migration `004.sql` limits new listings and new order lines to one garment. It leaves existing stock and recorded order quantities unchanged. The catalog command adds missing demo categories and products without overwriting existing listings or stock. Keep your existing `.env`, PostgreSQL database, passwords, and upload folder. A normal update needs no database reset.
 
 ## Troubleshooting
 
@@ -138,7 +138,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-To verify the upgrade path, restore a pre-upgrade demo dump containing only migration `001.sql` into a separate disposable database. Set `TEST_LEGACY_ADMIN_URL` and `TEST_LEGACY_APP_URL` to that copy, then run `node --test tests/migration.test.mjs`. The test inserts fixtures, upgrades that copy, and exercises legacy confirmation and cancellation. Use a fresh restore for every run.
+To verify the upgrade path, restore a pre-upgrade demo dump containing only migration `001.sql` and at least three published in-stock listings into a separate disposable database. Set `TEST_LEGACY_ADMIN_URL` and `TEST_LEGACY_APP_URL` to that copy, then run `node --test tests/migration.test.mjs`. The test inserts fixtures, upgrades that copy, and exercises legacy confirmation and cancellation. Use a fresh restore for every run.
 
 When suitable Chromium is already installed, set `CHROMIUM_PATH` to use it. Responsive screenshots are written to the ignored `test-results/` directory.
 

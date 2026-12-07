@@ -115,7 +115,7 @@ export function ProductEditor() {
   }), form => {
     const data = new FormData(form)
     const files = (name: string) => data.getAll(name).filter(file => file instanceof File && file.name !== '')
-    return { ...Object.fromEntries(data), ...(id && { stock: 0 }), front: files('front'), back: files('back'), details: files('details') }
+    return { ...Object.fromEntries(data), front: files('front'), back: files('back'), details: files('details') }
   })
   const fields = [
     ['name','Garment name',120],['sku','Item SKU',40],['size','Actual size',40],['color','Color',40],
@@ -144,9 +144,8 @@ export function ProductEditor() {
           <label>Category<select {...validation.field('category_id')} defaultValue={product?.category_id} required><option value="">Select category</option>{categories.data.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{validation.feedback('category_id')}</label>
           <label>Condition<select {...validation.field('condition')} defaultValue={product?.condition || 'Good'}>{conditions.map(condition => <option key={condition}>{condition}</option>)}</select>{validation.feedback('condition')}</label>
           <label>Price (PHP)<input {...validation.field('price')} type="number" min=".01" max="100000" step=".01" required defaultValue={product ? product.price / 100 : undefined}/>{validation.feedback('price')}</label>
-          {!product && <label>Available quantity<input {...validation.field('stock')} type="number" min="0" max="1000" defaultValue={1} required/>{validation.feedback('stock')}</label>}
         </div>
-        {product ? <p className="muted"><Link to="/owner/inventory">Adjust stock in Inventory</Link></p> : <label className="check"><input type="checkbox" {...validation.field('identical')} value="yes"/> Quantities above one are genuinely identical pieces. {validation.feedback('identical')}</label>}
+        {product ? <p className="muted"><Link to="/owner/inventory">Adjust stock in Inventory</Link></p> : <p className="muted">Each listing is one garment and starts with one available piece. List an identical garment separately with its own SKU and photos.</p>}
         <label>Description<textarea {...validation.field('description')} defaultValue={product?.description} maxLength={1000} required/>{validation.feedback('description')}</label>
         <label>Imperfections<textarea {...validation.field('flaws')} defaultValue={product?.flaws} placeholder="Describe flaws, or enter None observed or Unknown" maxLength={500} required/>{validation.feedback('flaws')}</label>
       </section>
@@ -169,7 +168,7 @@ function InventoryAdjustment({ product, saved }: { product: Product; saved: () =
   const fields = useFields(inventoryInput, form => {
     const data = new FormData(form)
     const delta = String(data.get('delta') || '').trim()
-    return { delta: delta ? Number(delta) : undefined, identical: data.has('identical') }
+    return { delta: delta ? Number(delta) : undefined }
   })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -186,8 +185,7 @@ function InventoryAdjustment({ product, saved }: { product: Product; saved: () =
     finally { setBusy(false) }
   }}>
     <div className="stock-controls">
-      <input {...fields.field('delta')} aria-label={'Stock adjustment for ' + product.name} type="number" min="-1000" max="1000" required/>
-      <label className="check"><input {...fields.field('identical')} type="checkbox"/> Identical pieces</label>
+      <input {...fields.field('delta')} aria-label={'Stock adjustment for ' + product.name} type="number" min="-1000" max="1" required/>
       <Button variant="secondary" disabled={busy}>{busy ? 'Applying…' : 'Apply'}</Button>
     </div>
     {fields.feedback('delta')}<Message error={error}/>

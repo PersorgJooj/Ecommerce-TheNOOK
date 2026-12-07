@@ -7,15 +7,15 @@ export async function lockProducts(db, ids) {
   await db.query('SELECT id FROM products WHERE id=ANY($1) ORDER BY id FOR UPDATE', [ids])
 }
 
-export async function adjustInventory(pool, id, { delta, identical }) {
+export async function adjustInventory(pool, id, { delta }) {
   return transaction(pool, async db => {
     await lockProducts(db, [id])
     const { rows: [inventory] } = await db.query('SELECT * FROM inventory WHERE product_id=$1', [id])
     const quantity = inventory ? inventory.quantity_on_hand + delta : -1
-    if (!inventory || quantity < inventory.reserved_quantity || quantity > 1000 ||
-        (delta > 0 && quantity > 1 && !identical)) {
+    // Legacy stock above one is kept and may be reduced, but no listing can be raised above one.
+    if (!inventory || quantity < inventory.reserved_quantity || (delta > 0 && quantity > 1)) {
       throw new HttpError(409, 'Check the stock adjustment.', { fields: {
-        delta: 'Physical stock must cover existing reservations and stay between 0 and 1000. Confirm that pieces are identical when adding more than one.'
+        delta: 'Stock must cover reservations and cannot rise above one. List another identical garment separately.'
       } })
     }
     await db.query('UPDATE products SET stock=$1 WHERE id=$2', [quantity, id])
