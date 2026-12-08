@@ -70,7 +70,7 @@ Each listing represents one physical garment. A new listing starts with one piec
 
 - `docs/references/nook/PROJECT_SPEC.md` tracks stock per size/color variant and allows up to 20 units per line. The single-piece rule supersedes both. The reference file is unchanged.
 - The submitted use case, BPMD and sequence diagrams show a quantity selection step. NOOK fixes it at one per listing. The diagrams are unchanged.
-- The requirement IDs FR-ORD-5 and FR-ORD-9 do not appear in this repository, the submitted diagram archive or the development kit archive. This document traces diagram elements instead. No requirement IDs were renumbered or invented.
+- Requirement IDs such as FR-ORD-5 and FR-ORD-9 come from the team's Software Requirements Specification (version 1.1, kept outside this repository). They are not in the submitted diagram archive or the development kit archive, so this document traces diagram elements. FR-ORD-5 (restoration on reject or cancel) is covered by the exactly-once restoration row above, and FR-ORD-9 (legacy accounting) by the historical orders row. No requirement IDs were renumbered.
 
 ### Intentional limitations
 
