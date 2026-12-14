@@ -98,3 +98,7 @@ All checks ran on Windows 11 with Node.js v24.19.0 against a disposable loopback
 The first integration run failed because the new test's direct-insert query omitted the category parameter. The query was fixed and the rerun passed. The first Playwright run could not launch the browser version pinned by Playwright. The rerun used the installed Chromium build.
 
 The requested requirement IDs FR-ORD-5 and FR-ORD-9 do not appear in the repository or its reference archives, so traceability continues by diagram element.
+
+## Academic testing audit, 2026-12-14
+
+At `ee62d5e`, lint, typecheck and build passed. A fresh Debian 13 run passed 23/23 unit, 2/2 API, 7/7 Chromium, 1/1 restart and 1/1 migration cases. PostgreSQL 19.0 ran in a disposable cluster with separate current and legacy databases and isolated uploads. See [results and limitations](docs/testing/TEST_RESULTS.md), [case mapping](docs/testing/TEST_CASES.md), [Windows commands](docs/testing/LOCAL_TESTING.md) and [presentation](docs/testing/PRESENTATION_SUMMARY.md). The Windows commands were reviewed only.
