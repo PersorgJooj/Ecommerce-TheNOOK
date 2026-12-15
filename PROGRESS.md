@@ -102,3 +102,9 @@ The requested requirement IDs FR-ORD-5 and FR-ORD-9 do not appear in the reposit
 ## Academic testing audit, 2026-12-14
 
 At `ee62d5e`, lint, typecheck and build passed. A fresh Debian 13 run passed 23/23 unit, 2/2 API, 7/7 Chromium, 1/1 restart and 1/1 migration cases. PostgreSQL 19.0 ran in a disposable cluster with separate current and legacy databases and isolated uploads. See [results and limitations](docs/testing/TEST_RESULTS.md), [case mapping](docs/testing/TEST_CASES.md), [Windows commands](docs/testing/LOCAL_TESTING.md) and [presentation](docs/testing/PRESENTATION_SUMMARY.md). The Windows commands were reviewed only.
+
+## Live testing scripts
+
+[Windows commands](docs/testing/LOCAL_TESTING.md) now use a private source copy, PostgreSQL fixtures, uploads and timestamped evidence. The restart harness uses 127.0.0.1 for requests and server binding. Assertions are unchanged.
+
+Verified on Debian 13 with PowerShell 7.4.19, Node 24.22.3 and PostgreSQL 19. All 34 cases passed. Repeated integration and migration passed. Headed Chromium on a virtual display and headless Chromium each passed 7/7 and saved 57 screenshots. Verified busy-port refusal, caller environment restoration, cross-shell shutdown and retained evidence. Lint, typecheck and build passed. Windows PowerShell 5.1 execution remains unverified.

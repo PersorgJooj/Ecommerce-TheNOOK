@@ -7,7 +7,7 @@ import { test } from 'node:test'
 
 test('sessions, inventory, orders, simulated payments and saved sales reports persist after API restart', async () => {
   const port = process.env.TEST_RESTART_PORT || '3101'
-  const origin = 'http://localhost:' + port
+  const origin = 'http://127.0.0.1:' + port
   let server
   async function start() {
     server = spawn(process.execPath, ['server/app.mjs'], { env: { ...process.env, PORT: port, HOST: '127.0.0.1', APP_ORIGIN: origin }, stdio: 'inherit' })
